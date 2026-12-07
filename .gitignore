@@ -1,0 +1,8 @@
+data/
+*.dpapi
+*.log
+.env
+.env.*
+!.env.example
+file.png
+mediation-qr.png

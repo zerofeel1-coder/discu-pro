@@ -1,0 +1,769 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7fb">
+  <title>调解助手</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+      color: #17243b;
+      background: #f5f7fb;
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+      --blue: #3156c8;
+      --line: #dce3ef;
+      --muted: #64728a;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 320px; }
+    button, input, textarea { font: inherit; }
+    button { cursor: pointer; }
+    .shell { max-width: 1120px; margin: 0 auto; padding: 20px; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 18px; }
+    h1 { margin: 0; font-size: 24px; }
+    h2 { margin: 0 0 16px; font-size: 19px; }
+    h3 { margin: 22px 0 8px; font-size: 16px; }
+    p { line-height: 1.65; }
+    .subtle, .muted { color: var(--muted); }
+    .subtle { margin: 6px 0 0; font-size: 14px; }
+    .notice { border: 1px solid #e8c879; border-radius: 10px; padding: 12px 14px; margin: 0 0 18px; background: #fff8e6; color: #654b14; line-height: 1.55; font-size: 14px; }
+    .notice strong { display: block; margin-bottom: 3px; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; align-items: start; }
+    .panel, .card { border: 1px solid var(--line); border-radius: 14px; background: #fff; box-shadow: 0 3px 14px rgba(28, 48, 88, .04); }
+    .panel { padding: 22px; }
+    .card { padding: 16px; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+    .tab, .secondary { border: 1px solid var(--line); border-radius: 9px; color: #34425b; background: #fff; padding: 10px 14px; }
+    .tab[aria-selected="true"] { border-color: var(--blue); color: var(--blue); background: #eff3ff; font-weight: 600; }
+    .primary { border: 0; border-radius: 9px; padding: 11px 16px; background: var(--blue); color: white; font-weight: 600; }
+    .primary:disabled { opacity: .55; cursor: wait; }
+    .danger { color: #a52e38; border-color: #e6c6c8; }
+    .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    label { display: block; margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+    .field { min-width: 0; }
+    .wide { grid-column: 1 / -1; }
+    input, textarea { width: 100%; padding: 10px 11px; border: 1px solid #cbd5e4; border-radius: 8px; color: #17243b; background: #fff; }
+    textarea { min-height: 94px; resize: vertical; line-height: 1.5; }
+    input:focus, textarea:focus { outline: 3px solid rgba(49, 86, 200, .15); border-color: var(--blue); }
+    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 16px; }
+    .consent { display: flex; align-items: flex-start; gap: 9px; margin-top: 16px; color: #43516a; font-size: 13px; font-weight: 400; line-height: 1.5; }
+    .consent input { width: auto; margin: 3px 0 0; }
+    .output { margin-top: 18px; padding: 16px; border-radius: 10px; background: #f6f8fc; border: 1px solid var(--line); }
+    .output pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.65; margin: 8px 0 0; }
+    .output details > summary { cursor: pointer; color: #25395f; font-weight: 600; }
+    .plan-list { display: grid; gap: 12px; margin-top: 12px; }
+    .plan-item { border: 1px solid var(--line); border-radius: 10px; padding: 12px; background: #fff; }
+    .plan-item-heading { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+    .plan-item-heading input[type="checkbox"] { width: 18px; height: 18px; margin: 0; }
+    .plan-item-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 10px 0 0 32px; }
+    .plan-item-fields textarea { min-height: 64px; }
+    .plan-item .field label { font-size: 12px; color: var(--muted); }
+    .remove-plan-item { padding: 7px 9px; }
+    .case-list { display: grid; gap: 9px; }
+    .case-item { width: 100%; text-align: left; background: white; border: 1px solid var(--line); border-radius: 9px; padding: 11px; color: inherit; }
+    .case-item:hover { border-color: #9aabda; }
+    .case-item strong, .case-item span { display: block; }
+    .case-item span { color: var(--muted); font-size: 12px; margin-top: 4px; }
+    .empty { color: var(--muted); font-size: 14px; }
+    .hidden { display: none !important; }
+    .login { max-width: 420px; margin: 12vh auto; }
+    .login .field { margin: 16px 0; }
+    .status { min-height: 22px; margin: 10px 0 0; color: var(--muted); font-size: 13px; }
+    .status.error { color: #a52e38; }
+    .status.ok { color: #247248; }
+    .section-note { margin: 0 0 16px; font-size: 14px; color: var(--muted); }
+    @media (max-width: 760px) {
+      .shell { padding: 14px; }
+      header { align-items: flex-start; }
+      h1 { font-size: 21px; }
+      .layout { grid-template-columns: 1fr; }
+      .panel { padding: 16px; }
+      .fields { grid-template-columns: 1fr; }
+      .plan-item-fields { grid-template-columns: 1fr; margin-left: 0; }
+      .wide { grid-column: auto; }
+      .actions button { flex: 1; }
+    }
+  </style>
+</head>
+<body>
+  <main id="loginView" class="shell login hidden">
+    <section class="panel">
+      <h1>调解助手</h1>
+      <p class="subtle">请输入本机配置的访问密码。</p>
+      <form id="loginForm">
+        <div class="field">
+          <label for="password">访问密码</label>
+          <input id="password" type="password" autocomplete="current-password" required>
+        </div>
+        <button class="primary" type="submit">进入工具</button>
+        <p id="loginStatus" class="status" role="status"></p>
+      </form>
+    </section>
+  </main>
+
+  <main id="appView" class="shell hidden">
+    <header>
+      <div>
+        <h1>调解助手</h1>
+        <p class="subtle">辅助整理信息与沟通思路；分析结果仅供调解员参考。</p>
+      </div>
+      <button id="logoutButton" class="secondary" type="button">退出</button>
+    </header>
+
+    <div class="notice">
+      <strong>资料与模型 Token 安全提示</strong>
+      模型 Token 保存在当前浏览器的本地存储中；当前浏览器配置文件的使用者及本机恶意脚本可能读取它。仅在可信设备保存 Token，且只填写可信服务商的 HTTPS API 地址。分析或复盘时，Token 和所选文本会经本站发送到该服务商；本站不会保存 Token。请先去标识化案件资料。
+    </div>
+
+    <section class="panel" aria-labelledby="modelSettingsTitle">
+      <h2 id="modelSettingsTitle">个人模型设置（仅保存在此浏览器）</h2>
+      <p class="section-note">填写服务商提供的 OpenAI 兼容 Chat Completions HTTPS 地址、模型名称和自己的 API Token。保存仅写入此浏览器，不上传到案件档案或服务器磁盘。</p>
+      <div class="fields">
+        <div class="field wide">
+          <label for="modelEndpoint">API 地址</label>
+          <input id="modelEndpoint" type="url" maxlength="2048" autocomplete="url" placeholder="https://api.example.com/v1/chat/completions">
+        </div>
+        <div class="field">
+          <label for="modelName">模型名称</label>
+          <input id="modelName" maxlength="200" autocomplete="off" placeholder="服务商提供的模型 ID">
+        </div>
+        <div class="field">
+          <label for="modelApiKey">个人 API Token</label>
+          <input id="modelApiKey" type="password" maxlength="4096" autocomplete="new-password" spellcheck="false" placeholder="粘贴自己的 API Token">
+        </div>
+      </div>
+      <div class="actions">
+        <button id="saveModelConfigButton" class="primary" type="button">保存到此浏览器</button>
+        <button id="clearModelConfigButton" class="secondary danger" type="button">清除本机 Token</button>
+      </div>
+      <p id="modelConfigStatus" class="status" role="status"></p>
+    </section>
+
+    <nav class="tabs" aria-label="工作流程">
+      <button class="tab" type="button" data-view="prepare" aria-selected="true">调解前准备</button>
+      <button class="tab" type="button" data-view="review" aria-selected="false">会后复盘</button>
+    </nav>
+
+    <div class="layout">
+      <section id="prepareView" class="panel">
+        <h2>案件信息与调解准备</h2>
+        <p class="section-note">请尽量使用“甲方 / 乙方”等代称，只记录开展调解所需的最少信息。</p>
+        <form id="caseForm">
+          <div class="fields">
+            <div class="field">
+              <label for="partyA">一方称呼（建议代号）</label>
+              <input id="partyA" maxlength="80" placeholder="例如：甲方">
+            </div>
+            <div class="field">
+              <label for="partyB">另一方称呼（建议代号）</label>
+              <input id="partyB" maxlength="80" placeholder="例如：乙方">
+            </div>
+            <div class="field wide">
+              <label for="disputeType">纠纷类型</label>
+              <input id="disputeType" maxlength="120" placeholder="例如：邻里、借款、买卖合同">
+            </div>
+            <div class="field wide">
+              <label for="summary">已知矛盾与事件经过</label>
+              <textarea id="summary" maxlength="12000" placeholder="按时间顺序记录已知事实，并标明哪些内容尚未核实。"></textarea>
+            </div>
+            <div class="field">
+              <label for="partyAGoal">一方已表达的诉求</label>
+              <textarea id="partyAGoal" maxlength="5000"></textarea>
+            </div>
+            <div class="field">
+              <label for="partyBGoal">另一方已表达的诉求</label>
+              <textarea id="partyBGoal" maxlength="5000"></textarea>
+            </div>
+            <div class="field wide">
+              <label for="evidence">证据、争议事实或待核实问题</label>
+              <textarea id="evidence" maxlength="8000"></textarea>
+            </div>
+            <div class="field wide">
+              <label for="statusNotes">此前沟通、调解目标或其他备注</label>
+              <textarea id="statusNotes" maxlength="5000"></textarea>
+            </div>
+          </div>
+          <div class="actions">
+            <button id="saveButton" class="secondary" type="button">保存案件</button>
+            <button id="apiAnalyzeButton" class="primary" type="button">使用我的模型分析</button>
+            <button id="deleteButton" class="secondary danger" type="button">删除当前案件</button>
+          </div>
+          <label class="consent">
+            <input id="aiConsent" type="checkbox">
+            <span>我已取得必要授权并去除可识别个人的信息；我知悉分析会把案件内容发送到上方所选模型服务。</span>
+          </label>
+        </form>
+        <p id="prepareStatus" class="status" role="status"></p>
+        <section id="analysisOutput" class="output hidden" aria-live="polite">
+          <details>
+            <summary>AI 调解建议（点击展开阅读）</summary>
+            <pre id="analysisText"></pre>
+          </details>
+        </section>
+        <section id="planPanel" class="output hidden">
+          <strong>调解过程工作安排</strong>
+          <p class="section-note">以下为 AI 建议的跟进表单，可修改负责人、时间和事项；勾选完成状态后保存到当前案件。</p>
+          <div id="planList" class="plan-list"></div>
+          <div class="actions">
+            <button id="addPlanItemButton" class="secondary" type="button">新增事项</button>
+            <button id="savePlanButton" class="primary" type="button">保存工作安排</button>
+          </div>
+        </section>
+      </section>
+
+      <section id="reviewView" class="panel hidden">
+        <h2>会后复盘与记录</h2>
+        <p class="section-note">本版本支持粘贴已转写文本并填写结果，不支持网页实时录音或音频自动转写。</p>
+        <form id="reviewForm">
+          <div class="fields">
+            <div class="field wide">
+              <label for="transcript">对话转写或过程记录</label>
+              <textarea id="transcript" maxlength="20000" placeholder="粘贴已核对的转写内容；建议先删除姓名、电话、地址等识别信息。"></textarea>
+            </div>
+            <div class="field wide">
+              <label for="mediationResult">调解结果与双方确认事项</label>
+              <textarea id="mediationResult" maxlength="8000"></textarea>
+            </div>
+            <div class="field wide">
+              <label for="followUp">未解决事项、后续行动与时间</label>
+              <textarea id="followUp" maxlength="5000"></textarea>
+            </div>
+          </div>
+          <div class="actions">
+            <button id="apiReviewButton" class="primary" type="button">使用我的模型生成复盘</button>
+          </div>
+          <label class="consent">
+            <input id="reviewConsent" type="checkbox">
+            <span>我已取得必要授权并去除可识别个人的信息；我知悉复盘会把所填记录发送到上方所选模型服务。</span>
+          </label>
+        </form>
+        <p id="reviewStatus" class="status" role="status"></p>
+        <section id="reviewOutput" class="output hidden" aria-live="polite">
+          <details>
+            <summary>AI 复盘总结（点击展开阅读）</summary>
+            <pre id="reviewText"></pre>
+          </details>
+        </section>
+      </section>
+
+      <aside class="card">
+        <h2>本机案件档案</h2>
+        <p class="section-note">案件保存在运行本工具的服务器磁盘上。</p>
+        <div class="actions">
+          <button id="newCaseButton" class="primary" type="button">新建案件</button>
+        </div>
+        <div id="caseList" class="case-list"><p class="empty">正在读取案件...</p></div>
+      </aside>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      "use strict";
+      var token = sessionStorage.getItem("mediationPassword") || "";
+      var activeCase = null;
+      var modelConfigStorageKey = "mediationModelConfig";
+      var modelConfig = {
+        endpoint: "https://api-maas.teleai.com.cn/v1/chat/completions",
+        model: "Xing4.1-Preview",
+        apiKey: ""
+      };
+      var appBasePath = window.location.pathname === "/mediation" ||
+        window.location.pathname.indexOf("/mediation/") === 0 ? "/mediation" : "";
+      var fields = ["partyA", "partyB", "disputeType", "summary", "partyAGoal", "partyBGoal", "evidence", "statusNotes"];
+
+      function setStatus(id, text, kind) {
+        var element = document.getElementById(id);
+        element.textContent = text || "";
+        element.className = "status" + (kind ? " " + kind : "");
+      }
+
+      function makePlanField(labelText, fieldName, value, multiline) {
+        var field = document.createElement("div");
+        field.className = "field";
+        var label = document.createElement("label");
+        label.textContent = labelText;
+        var control = document.createElement(multiline ? "textarea" : "input");
+        control.dataset.planField = fieldName;
+        control.setAttribute("aria-label", labelText);
+        control.value = value || "";
+        control.maxLength = fieldName === "details" ? 1000 : 120;
+        field.appendChild(label);
+        field.appendChild(control);
+        return field;
+      }
+
+      function renderPlanItems(items, visible) {
+        var panel = document.getElementById("planPanel");
+        var list = document.getElementById("planList");
+        var planItems = Array.isArray(items) ? items : [];
+        list.textContent = "";
+        planItems.forEach(function (item, index) {
+          var row = document.createElement("article");
+          row.className = "plan-item";
+          var heading = document.createElement("div");
+          heading.className = "plan-item-heading";
+          var checkbox = document.createElement("input");
+          checkbox.type = "checkbox";
+          checkbox.checked = Boolean(item.done);
+          checkbox.setAttribute("aria-label", "第 " + (index + 1) + " 项已完成");
+          var title = document.createElement("input");
+          title.type = "text";
+          title.maxLength = 300;
+          title.dataset.planField = "title";
+          title.value = item.title || "";
+          title.placeholder = "工作事项";
+          title.setAttribute("aria-label", "工作事项");
+          var remove = document.createElement("button");
+          remove.type = "button";
+          remove.className = "secondary danger remove-plan-item";
+          remove.textContent = "删除";
+          remove.setAttribute("aria-label", "删除第 " + (index + 1) + " 项");
+          remove.addEventListener("click", function () {
+            var current = readPlanItems();
+            current.splice(index, 1);
+            renderPlanItems(current, true);
+            if (activeCase) activeCase.planItems = current;
+          });
+          heading.appendChild(checkbox);
+          heading.appendChild(title);
+          heading.appendChild(remove);
+          var fieldsContainer = document.createElement("div");
+          fieldsContainer.className = "plan-item-fields";
+          fieldsContainer.appendChild(makePlanField("建议负责人", "owner", item.owner, false));
+          fieldsContainer.appendChild(makePlanField("建议时间", "due", item.due, false));
+          var details = makePlanField("跟进说明 / 完成标准", "details", item.details, true);
+          details.classList.add("wide");
+          fieldsContainer.appendChild(details);
+          row.appendChild(heading);
+          row.appendChild(fieldsContainer);
+          list.appendChild(row);
+        });
+        panel.classList.toggle("hidden", !(visible || planItems.length));
+        document.getElementById("addPlanItemButton").disabled = planItems.length >= 20;
+      }
+
+      function readPlanItems() {
+        return Array.prototype.map.call(document.querySelectorAll("#planList .plan-item"), function (row) {
+          return {
+            title: row.querySelector('[data-plan-field="title"]').value.trim(),
+            owner: row.querySelector('[data-plan-field="owner"]').value.trim(),
+            due: row.querySelector('[data-plan-field="due"]').value.trim(),
+            details: row.querySelector('[data-plan-field="details"]').value.trim(),
+            done: row.querySelector('input[type="checkbox"]').checked
+          };
+        });
+      }
+
+      function readModelConfig() {
+        return {
+          endpoint: document.getElementById("modelEndpoint").value.trim(),
+          model: document.getElementById("modelName").value.trim(),
+          apiKey: document.getElementById("modelApiKey").value.trim()
+        };
+      }
+
+      function validateModelConfig(config) {
+        if (!config.endpoint || config.endpoint.length > 2048) {
+          throw new Error("请填写有效的 HTTPS 模型 API 地址。");
+        }
+        if (!config.model || config.model.length > 200) {
+          throw new Error("请填写模型名称。");
+        }
+        if (!config.apiKey || config.apiKey.length > 4096) {
+          throw new Error("请填写有效的 API Token。");
+        }
+        var endpoint;
+        try {
+          endpoint = new URL(config.endpoint);
+        } catch (error) {
+          throw new Error("模型 API 地址格式无效。");
+        }
+        if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password ||
+            endpoint.search || endpoint.hash) {
+          throw new Error("API 地址必须是 HTTPS，且不能包含用户名、密码、查询参数或片段。");
+        }
+        return config;
+      }
+
+      function loadModelConfig() {
+        try {
+          var stored = localStorage.getItem(modelConfigStorageKey);
+          if (!stored) {
+            document.getElementById("modelEndpoint").value = modelConfig.endpoint;
+            document.getElementById("modelName").value = modelConfig.model;
+            return;
+          }
+          var parsed = JSON.parse(stored);
+          if (!parsed || typeof parsed.endpoint !== "string" ||
+              typeof parsed.model !== "string" || typeof parsed.apiKey !== "string") {
+            throw new Error("保存的模型设置格式无效。");
+          }
+          modelConfig = {
+            endpoint: parsed.endpoint,
+            model: parsed.model,
+            apiKey: parsed.apiKey
+          };
+          document.getElementById("modelEndpoint").value = modelConfig.endpoint;
+          document.getElementById("modelName").value = modelConfig.model;
+          document.getElementById("modelApiKey").value = modelConfig.apiKey;
+          setStatus("modelConfigStatus", "已从此浏览器载入个人模型设置。", "ok");
+        } catch (error) {
+          setStatus("modelConfigStatus", error.message || "无法读取已保存的模型设置。", "error");
+        }
+      }
+
+      function modelConfigForRequest() {
+        return validateModelConfig(readModelConfig());
+      }
+
+      async function api(path, options) {
+        options = options || {};
+        options.headers = Object.assign({}, options.headers || {}, { "Authorization": "Bearer " + token });
+        if (options.body && !options.headers["Content-Type"]) options.headers["Content-Type"] = "application/json; charset=utf-8";
+        var response = await fetch(appBasePath + path, options);
+        var data = await response.json().catch(function () { return {}; });
+        if (response.status === 401) {
+          token = "";
+          sessionStorage.removeItem("mediationPassword");
+          showLogin("登录状态无效，请重新输入访问密码。");
+        }
+        if (!response.ok) throw new Error(data.error || ("请求失败（" + response.status + "）"));
+        return data;
+      }
+
+      function showLogin(message) {
+        document.getElementById("appView").classList.add("hidden");
+        document.getElementById("loginView").classList.remove("hidden");
+        setStatus("loginStatus", message || "", message ? "error" : "");
+        document.getElementById("password").value = "";
+        document.getElementById("password").focus();
+      }
+
+      function showApp() {
+        document.getElementById("loginView").classList.add("hidden");
+        document.getElementById("appView").classList.remove("hidden");
+      }
+
+      function resetForm() {
+        activeCase = null;
+        fields.forEach(function (name) { document.getElementById(name).value = ""; });
+        document.getElementById("transcript").value = "";
+        document.getElementById("mediationResult").value = "";
+        document.getElementById("followUp").value = "";
+        document.getElementById("analysisText").textContent = "";
+        document.getElementById("analysisOutput").classList.add("hidden");
+        renderPlanItems([], false);
+        document.getElementById("reviewText").textContent = "";
+        document.getElementById("reviewOutput").classList.add("hidden");
+        document.getElementById("aiConsent").checked = false;
+        document.getElementById("reviewConsent").checked = false;
+        setStatus("prepareStatus", "", "");
+        setStatus("reviewStatus", "", "");
+      }
+
+      function hasFormContent() {
+        return fields.some(function (name) {
+          return document.getElementById(name).value.trim() !== "";
+        }) || readPlanItems().length > 0 ||
+          document.getElementById("transcript").value.trim() !== "" ||
+          document.getElementById("mediationResult").value.trim() !== "" ||
+          document.getElementById("followUp").value.trim() !== "" ||
+          document.getElementById("analysisText").textContent.trim() !== "" ||
+          document.getElementById("reviewText").textContent.trim() !== "";
+      }
+
+      function currentCase() {
+        var result = activeCase || {};
+        fields.forEach(function (name) { result[name] = document.getElementById(name).value.trim(); });
+        result.planItems = readPlanItems();
+        return result;
+      }
+
+      async function saveCase() {
+        var record = currentCase();
+        if (!record.disputeType && !record.summary) throw new Error("请至少填写纠纷类型或事件经过。");
+        if (record.planItems.length > 20 || record.planItems.some(function (item) { return !item.title; })) {
+          throw new Error("工作安排最多 20 项，且每项都要填写事项。");
+        }
+        var saved = await api("/api/cases", { method: "POST", body: JSON.stringify(record) });
+        activeCase = saved.case;
+        await loadCases();
+        return activeCase;
+      }
+
+      function selectCase(record) {
+        if (hasFormContent() && !window.confirm(
+          "载入历史案件会替换当前表单内容；未保存的修改将丢失，已保存的案件不会被删除。是否继续？"
+        )) {
+          return;
+        }
+        activeCase = record;
+        fields.forEach(function (name) { document.getElementById(name).value = record[name] || ""; });
+        document.getElementById("analysisOutput").classList.toggle("hidden", !record.analysis);
+        document.getElementById("analysisText").textContent = record.analysis || "";
+        renderPlanItems(record.planItems || [], Boolean(record.analysis));
+        if (record.review) {
+          document.getElementById("transcript").value = record.review.transcript || "";
+          document.getElementById("mediationResult").value = record.review.result || "";
+          document.getElementById("followUp").value = record.review.followUp || "";
+          document.getElementById("reviewText").textContent = record.review.summary || "";
+          document.getElementById("reviewOutput").classList.toggle("hidden", !record.review.summary);
+        } else {
+          document.getElementById("reviewOutput").classList.add("hidden");
+          document.getElementById("transcript").value = "";
+          document.getElementById("mediationResult").value = "";
+          document.getElementById("followUp").value = "";
+        }
+        setStatus("prepareStatus", "已载入案件。", "ok");
+        setStatus("reviewStatus", "", "");
+      }
+
+      async function loadCases() {
+        var result = await api("/api/cases");
+        var list = document.getElementById("caseList");
+        list.textContent = "";
+        if (!result.cases.length) {
+          var empty = document.createElement("p");
+          empty.className = "empty";
+          empty.textContent = "暂无已保存案件。";
+          list.appendChild(empty);
+          return;
+        }
+        result.cases.forEach(function (record) {
+          var button = document.createElement("button");
+          button.type = "button";
+          button.className = "case-item";
+          var title = document.createElement("strong");
+          title.textContent = record.disputeType || "未命名纠纷";
+          var detail = document.createElement("span");
+          detail.textContent = (record.partyA || "甲方") + " / " + (record.partyB || "乙方") + " · " +
+            new Date(record.updatedAt).toLocaleString();
+          button.appendChild(title);
+          button.appendChild(detail);
+          button.addEventListener("click", function () { selectCase(record); });
+          list.appendChild(button);
+        });
+      }
+
+      document.getElementById("loginForm").addEventListener("submit", async function (event) {
+        event.preventDefault();
+        token = document.getElementById("password").value;
+        try {
+          await api("/api/cases");
+          sessionStorage.setItem("mediationPassword", token);
+          showApp();
+          await loadCases();
+        } catch (error) {
+          setStatus("loginStatus", error.message, "error");
+        }
+      });
+
+      document.getElementById("logoutButton").addEventListener("click", function () {
+        token = "";
+        sessionStorage.removeItem("mediationPassword");
+        resetForm();
+        showLogin("");
+      });
+
+      document.getElementById("newCaseButton").addEventListener("click", function () {
+        if (hasFormContent() && !window.confirm(
+          "新建案件会清空当前表单内容；未保存的修改将丢失，已保存的案件不会被删除。是否继续？"
+        )) {
+          return;
+        }
+        resetForm();
+        document.querySelector('.tab[data-view="prepare"]').click();
+        setStatus("prepareStatus", "已进入新建案件状态；填写信息后点击“保存案件”。", "ok");
+      });
+
+      document.getElementById("saveModelConfigButton").addEventListener("click", function () {
+        try {
+          modelConfig = validateModelConfig(readModelConfig());
+          localStorage.setItem(modelConfigStorageKey, JSON.stringify(modelConfig));
+          setStatus("modelConfigStatus", "模型设置已保存在此浏览器；Token 不会保存到案件或服务器。", "ok");
+        } catch (error) {
+          setStatus("modelConfigStatus", error.message, "error");
+        }
+      });
+
+      document.getElementById("clearModelConfigButton").addEventListener("click", function () {
+        try {
+          localStorage.removeItem(modelConfigStorageKey);
+          modelConfig = {
+            endpoint: "https://api-maas.teleai.com.cn/v1/chat/completions",
+            model: "Xing4.1-Preview",
+            apiKey: ""
+          };
+          document.getElementById("modelEndpoint").value = modelConfig.endpoint;
+          document.getElementById("modelName").value = modelConfig.model;
+          document.getElementById("modelApiKey").value = "";
+          setStatus("modelConfigStatus", "已清除此浏览器保存的 Token 和模型设置。", "ok");
+        } catch (error) {
+          setStatus("modelConfigStatus", "无法清除浏览器本地设置：" + error.message, "error");
+        }
+      });
+
+      document.querySelectorAll(".tab").forEach(function (button) {
+        button.addEventListener("click", function () {
+          var isPrepare = button.dataset.view === "prepare";
+          document.querySelectorAll(".tab").forEach(function (tab) {
+            tab.setAttribute("aria-selected", String(tab === button));
+          });
+          document.getElementById("prepareView").classList.toggle("hidden", !isPrepare);
+          document.getElementById("reviewView").classList.toggle("hidden", isPrepare);
+        });
+      });
+
+      document.getElementById("saveButton").addEventListener("click", async function () {
+        try {
+          await saveCase();
+          setStatus("prepareStatus", "案件已保存到服务器。", "ok");
+        } catch (error) {
+          setStatus("prepareStatus", error.message, "error");
+        }
+      });
+
+      document.getElementById("addPlanItemButton").addEventListener("click", function () {
+        if (!activeCase || !activeCase.id) {
+          setStatus("prepareStatus", "请先保存案件，再添加工作安排。", "error");
+          return;
+        }
+        var items = readPlanItems();
+        if (items.length >= 20) return;
+        items.push({ title: "", owner: "", due: "", details: "", done: false });
+        renderPlanItems(items, true);
+        activeCase.planItems = items;
+      });
+
+      document.getElementById("savePlanButton").addEventListener("click", async function () {
+        try {
+          await saveCase();
+          setStatus("prepareStatus", "工作安排已保存。", "ok");
+        } catch (error) {
+          setStatus("prepareStatus", error.message, "error");
+        }
+      });
+
+      document.getElementById("planList").addEventListener("input", function () {
+        if (activeCase) activeCase.planItems = readPlanItems();
+      });
+      document.getElementById("planList").addEventListener("change", function () {
+        if (activeCase) activeCase.planItems = readPlanItems();
+      });
+
+      document.getElementById("deleteButton").addEventListener("click", async function () {
+        if (!activeCase || !activeCase.id) {
+          setStatus("prepareStatus", "请先从案件档案载入要删除的案件。", "error");
+          return;
+        }
+        if (!window.confirm("确定永久删除当前案件及其复盘记录吗？")) return;
+        try {
+          await api("/api/cases/" + encodeURIComponent(activeCase.id), { method: "DELETE" });
+          resetForm();
+          await loadCases();
+          setStatus("prepareStatus", "案件及其复盘记录已删除。", "ok");
+        } catch (error) {
+          setStatus("prepareStatus", error.message, "error");
+        }
+      });
+
+      document.getElementById("apiAnalyzeButton").addEventListener("click", async function () {
+        var button = document.getElementById("apiAnalyzeButton");
+        if (!document.getElementById("aiConsent").checked) {
+          setStatus("prepareStatus", "请先确认案件信息将发送给所选模型服务的提示。", "error");
+          return;
+        }
+        button.disabled = true;
+        setStatus("prepareStatus", "正在使用个人模型分析…", "");
+        try {
+          var requestModelConfig = modelConfigForRequest();
+          await saveCase();
+          var result = await api("/api/analyze", {
+            method: "POST",
+            body: JSON.stringify({ caseId: activeCase.id, modelConfig: requestModelConfig })
+          });
+          activeCase.analysis = result.analysis;
+          activeCase.planItems = result.planItems || [];
+          document.getElementById("analysisText").textContent = result.analysis;
+          document.getElementById("analysisOutput").classList.remove("hidden");
+          renderPlanItems(activeCase.planItems, true);
+          var planStatus = result.planWarning || "工作安排可编辑并逐项跟进，请核实 AI 建议。";
+          setStatus("prepareStatus", "分析完成；" + planStatus, result.planWarning ? "" : "ok");
+          await loadCases();
+        } catch (error) {
+          setStatus("prepareStatus", error.message, "error");
+        } finally {
+          button.disabled = false;
+        }
+      });
+
+      document.getElementById("apiReviewButton").addEventListener("click", async function () {
+        var button = document.getElementById("apiReviewButton");
+        if (!document.getElementById("reviewConsent").checked) {
+          setStatus("reviewStatus", "请先确认复盘记录将发送给所选模型服务的提示。", "error");
+          return;
+        }
+        if (!activeCase || !activeCase.id) {
+          setStatus("reviewStatus", "请先填写并保存一个案件。", "error");
+          return;
+        }
+        var transcript = document.getElementById("transcript").value.trim();
+        var resultText = document.getElementById("mediationResult").value.trim();
+        var followUp = document.getElementById("followUp").value.trim();
+        if (!transcript && !resultText) {
+          setStatus("reviewStatus", "请填写对话记录或调解结果。", "error");
+          return;
+        }
+        button.disabled = true;
+        setStatus("reviewStatus", "正在使用个人模型生成复盘…", "");
+        try {
+          var requestModelConfig = modelConfigForRequest();
+          await saveCase();
+          var result = await api("/api/review", {
+            method: "POST",
+            body: JSON.stringify({
+              caseId: activeCase.id,
+              transcript: transcript,
+              result: resultText,
+              followUp: followUp,
+              modelConfig: requestModelConfig
+            })
+          });
+          activeCase.review = {
+            transcript: transcript,
+            result: resultText,
+            followUp: followUp,
+            summary: result.summary
+          };
+          document.getElementById("reviewText").textContent = result.summary;
+          document.getElementById("reviewOutput").classList.remove("hidden");
+          setStatus("reviewStatus", "复盘已生成并保存；请核对记录内容。", "ok");
+          await loadCases();
+        } catch (error) {
+          setStatus("reviewStatus", error.message, "error");
+        } finally {
+          button.disabled = false;
+        }
+      });
+
+      document.getElementById("caseForm").addEventListener("input", function () {
+        if (activeCase) activeCase = currentCase();
+      });
+
+      loadModelConfig();
+      if (token) {
+        api("/api/cases").then(function () {
+          showApp();
+          return loadCases();
+        }).catch(function () { showLogin(""); });
+      } else {
+        showLogin("");
+      }
+    }());
+  </script>
+</body>
+</html>
