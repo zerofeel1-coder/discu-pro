@@ -1,8 +1,12 @@
-# 调解助手（本机试运行版）
+# 调解助手 / DiscuPro Mediation Assistant
+
+[简体中文](#简体中文) | [English](#english)
+
+## 简体中文
 
 适配手机浏览器的单用户调解辅助原型。使用 Windows PowerShell 5.1、自带 HTTP 监听器和 JSON 文件存储，无需 Node.js、Python 或额外依赖。
 
-## 当前功能
+### 当前功能
 
 - 引导录入纠纷类型、双方代称、已知经过、诉求、证据和待核实事项。
 - 保存、载入、删除服务器上的案件记录。
@@ -17,7 +21,7 @@
 
 当前版本**不支持**网页实时录音、音频上传/自动转写或互联网案例检索。后端没有联网搜索能力，模型提示词会要求明确说明尚未检索，不得编造案例、来源和结果。
 
-## 在 Windows 上运行
+### 在 Windows 上运行
 
 在项目目录打开 PowerShell：
 
@@ -45,7 +49,7 @@ $env:MEDIATION_PREFIX = 'http://+:8765/'
 
 手机通过你配置的 HTTPS 域名访问应用。服务器侧案件文件会创建在 `data\cases.json`。
 
-## 开机常驻运行（不依赖 VS Code）
+### 开机常驻运行（不依赖 VS Code）
 
 推荐使用 Windows 任务计划程序在开机时启动应用。以管理员身份打开 Windows PowerShell，运行：
 
@@ -66,23 +70,112 @@ Get-Content (Join-Path $env:ProgramData 'DiscuProMediation\service.log') -Tail 3
 
 常驻任务已安装后，重启服务器会自动启动应用；停止应用可执行 `Stop-ScheduledTask -TaskName 'DiscuProMediation'`。更新应用文件后，先停止任务，再运行 `Start-ScheduledTask -TaskName 'DiscuProMediation'` 重新加载。
 
-## 使用个人模型 API
+### 使用个人模型 API
 
 1. 登录工具，在页面“个人模型设置”中填写服务商提供的完整 OpenAI 兼容 Chat Completions HTTPS 地址、模型 ID 和自己的 API Token。
 2. 选择“保存到此浏览器”。设置只保存在当前浏览器的 `localStorage`；换设备或清除浏览器站点数据后需重新填写。
-3. 点击调解分析或会后复盘前，确认授权提示。当前请求会把 Token 和相应案件文本经 HTTPS 发送到本站，再转发给该 Token 对应的模型服务商。
+3. 点击调解分析或会后复盘前，确认授权提示。当前请求会把 Token 和相应案件文本经 HTTPS 发送到本站，再转发到该 Token 对应的模型服务商。
 4. 点击“清除本机 Token”可删除当前浏览器中保存的模型设置。API 用量、账单及 Token 权限由服务商账户控制。
 
 服务端不会将个人 Token 保存到磁盘、案件 JSON 或应用日志。后端只接受 HTTPS 公网主机名，拒绝解析到本机、私有网段或保留地址的模型 API，并禁用 HTTP 重定向。请只使用可信的服务商地址，切勿在共享或不可信设备保存 Token；浏览器本地存储不是加密保险箱。分析和复盘请求的最大输出预算为 8000 tokens，实际用量依服务商计费规则。
 
 升级说明：旧版可能在 `%ProgramData%\DiscuProMediation\api-key.dpapi` 留有机器级 DPAPI 加密的服务端模型密钥。新版不再读取该文件，也不会自动删除它；确认不再需要后，可由管理员单独清理该旧文件。
 
-## 重要安全边界
+### 重要安全边界
 
 - HTTP 不加密访问流量。访问密码、案件内容和 AI 响应可能被网络中间方读取或篡改；单用户和密码登录不能解决这个问题。
 - JSON 案件文件以明文保存在服务器磁盘上。当前原型没有加密存储、备份、自动清理、审计或完善的账户体系。
-- 模型 API 分析会把用户选择的案件文本和 API Token 发送给所选服务商；请先去标识化，并确认相应授权与服务条款。本站仅在处理当前请求期间使用 Token，不做持久保存。
+- 模型 API 分析会把用户选择的案件文本和 API Token 发送到所选服务商；请先去标识化，并确认相应授权与服务条款。本站仅在处理当前请求期间使用 Token，不做持久保存。
 - **本版本只用于虚构测试资料。**真实当事人资料、证件信息、联系方式和录音内容，在配置 HTTPS、网络访问控制、数据保护与备份策略前不得录入。
 - AI 输出只是工作参考，不是法律意见或调解决定；务必核对事实，尊重自愿原则，并由调解员作最终判断。
 
 后续可以增加音频转写、用户可控的案例检索，以及数据导出/删除策略。
+
+## English
+
+A single-user mediation-support prototype designed for mobile browsers. It runs on Windows PowerShell 5.1 with the built-in HTTP listener and JSON file storage; Node.js, Python, and additional dependencies are not required.
+
+### Features
+
+- Guided intake for the dispute type, party aliases, known facts, requests, evidence, and items to verify.
+- Save, load, and delete case records stored on the server.
+- A “New Case” entry in the case archive. The app asks for confirmation before switching cases or starting a new case would clear the current form.
+- AI-generated mediation guidance and post-mediation reviews through an OpenAI-compatible model API configured by each user in their browser.
+- Converts AI-generated work arrangements into an editable, checkable follow-up form saved with the case. AI guidance and review text can be collapsed for reading.
+- Requests `analysis` and `planItems` JSON for mediation analysis. If the model does not follow the format, the app keeps the response text and tries to extract tasks from numbered lists; tasks can also be added manually.
+- Post-mediation review from a proofread transcript pasted by the user, with outcome and follow-up details saved to the case.
+- Layout optimized for narrow mobile screens.
+
+Users can configure their own HTTPS API endpoint, model name, and API token in the web app. The token is explicitly saved in the current browser's `localStorage`. It is sent over HTTPS to this app's backend only when an analysis or review is requested, then forwarded to the provider selected by the user. The token is not written to case JSON, application logs, or server configuration files. Scripts that can run in the same browser profile may be able to read locally stored tokens, so save them only on trusted devices and use a trusted provider.
+
+The current version **does not support** live browser recording, audio uploads or automatic transcription, or internet-based case research. The backend has no web-search capability. Prompts ask the model to state clearly when it has not searched and not to invent cases, sources, or outcomes.
+
+### Run on Windows
+
+Open PowerShell in the project directory:
+
+```powershell
+.\server.ps1
+```
+
+On first run, the app prompts for an access password of at least 12 characters without echoing it. By default, it listens on `http://+:8765/` and can be published behind an Nginx HTTPS reverse proxy. Use your own domain and path, and preserve the existing root site and other paths.
+
+To allow only a local Nginx instance to connect to the app, set the listener prefix to a loopback address. If Windows HTTP.sys reports a URL ACL permission error, configure the corresponding URL ACL for the account running the app:
+
+```powershell
+$env:MEDIATION_PREFIX = 'http://127.0.0.1:8765/'
+.\server.ps1
+```
+
+Configure the Nginx HTTPS site to proxy `/mediation/` to `http://127.0.0.1:8765/` and normalize `/mediation` to the path with a trailing slash. Do not expose port 8765 to the public internet through Windows Firewall or a cloud security group; phones should access the app through an HTTPS domain.
+
+Set `MEDIATION_PREFIX` to change the port or listener prefix. If the app is exposed directly over HTTP, others on the network may read or alter the access password, case data, and model requests.
+
+```powershell
+$env:MEDIATION_PREFIX = 'http://+:8765/'
+.\server.ps1
+```
+
+Access the app from a phone using the HTTPS domain configured for your deployment. Case files are created on the server at `data\cases.json`.
+
+### Run at startup (without VS Code)
+
+The recommended approach is to use Windows Task Scheduler to start the app at boot. Open Windows PowerShell as an administrator and run:
+
+```powershell
+Set-Location 'C:\path\to\discu_pro'
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File '.\install-service.ps1'
+```
+
+The installer asks for the current web-app password (at least 12 characters) through a local secure prompt; the password does not appear in the command line or chat. It is stored under `%ProgramData%\DiscuProMediation\`, which is accessible only to `SYSTEM` and local administrators, and encrypted with machine-scoped DPAPI. The scheduled task runs as `SYSTEM`, listens on `127.0.0.1:8765`, and is proxied by Nginx over HTTPS; it does not require opening port 8765 to the public internet.
+
+Check the task status or view logs:
+
+```powershell
+Get-ScheduledTask -TaskName 'DiscuProMediation'
+Get-ScheduledTaskInfo -TaskName 'DiscuProMediation'
+Get-Content (Join-Path $env:ProgramData 'DiscuProMediation\service.log') -Tail 30
+```
+
+After installation, the app starts automatically when the server reboots. Stop it with `Stop-ScheduledTask -TaskName 'DiscuProMediation'`. After updating the app files, stop the task and then run `Start-ScheduledTask -TaskName 'DiscuProMediation'` to reload it.
+
+### Use your own model API
+
+1. Sign in to the app. Under “Personal Model Settings,” enter the provider's full OpenAI-compatible Chat Completions HTTPS endpoint, model ID, and your API token.
+2. Choose “Save in this browser.” Settings are stored only in the current browser's `localStorage`; re-enter them on another device or after clearing the browser's site data.
+3. Before running a mediation analysis or post-mediation review, confirm the authorization prompt. The request sends the token and relevant case text to this app over HTTPS, then forwards them to the model provider associated with the token.
+4. Choose “Clear local token” to remove the model settings saved in the current browser. API usage, billing, and token permissions are managed by the provider's account.
+
+The server does not save personal API tokens to disk, case JSON, or application logs. The backend accepts only HTTPS public hostnames, rejects model API addresses that resolve to the local machine, private networks, or reserved addresses, and disables HTTP redirects. Use only trusted provider endpoints. Do not save tokens on shared or untrusted devices; browser local storage is not an encrypted vault. The maximum output budget for analysis and review requests is 8,000 tokens; actual usage is billed according to the provider's pricing.
+
+Upgrade note: Older versions may have left a machine-encrypted server model key at `%ProgramData%\DiscuProMediation\api-key.dpapi`. Newer versions no longer read this file and do not delete it automatically. An administrator can remove it separately once it is no longer needed.
+
+### Important security boundaries
+
+- HTTP does not encrypt traffic. A network intermediary may read or alter the access password, case content, and AI responses; single-user access and password login do not solve this problem.
+- Case JSON files are stored in plaintext on the server. This prototype does not provide encrypted storage, backups, automatic data cleanup, auditing, or a full account system.
+- Model API analysis sends the selected case text and API token to the chosen provider. De-identify data first and confirm the applicable authorization and service terms. This app uses the token only while processing the current request and does not persist it.
+- **This version is for fictional test data only.** Do not enter real party details, identity-document information, contact details, or recording contents until HTTPS, network access controls, data protection, and backup policies are in place.
+- AI output is for reference only, not legal advice or a mediation decision. Verify facts, respect voluntary participation, and leave the final judgment to the mediator.
+
+Future work could include audio transcription, user-controlled case research, and data export/deletion policies.
