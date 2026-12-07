@@ -16,6 +16,7 @@
 - 调解分析提示模型返回 `analysis` 与 `planItems` JSON；若模型未遵守格式，会保留正文并尝试从编号清单提取工作项，未能提取时可手动新增。
 - 会后粘贴已校对的对话转写，补充结果与后续事项，并保存复盘记录。
 - 手机窄屏布局。
+- 支持简体中文和英文界面；AI 分析、工作安排及复盘按当前界面语言生成。英文模式下，含中日韩文字或缺少规定英文标题的模型响应会被拒绝，不会保存或显示。历史 AI 内容按生成语言隔离；用户录入的案件资料不会自动翻译。
 
 用户可在网页设置自己的 API HTTPS 地址、模型名称和 API Token。Token 显式保存到当前浏览器的 `localStorage`；仅在执行分析或复盘时随 HTTPS 请求短暂发送到本站后端，再由后端转发给用户选择的服务商。Token 不写入案件 JSON、应用日志或服务器配置文件。任何可运行于该浏览器配置文件中的脚本都可能读取本地 Token，因此只在可信设备保存，并使用可信服务商。
 
@@ -105,6 +106,7 @@ A single-user mediation-support prototype designed for mobile browsers. It runs 
 - Requests `analysis` and `planItems` JSON for mediation analysis. If the model does not follow the format, the app keeps the response text and tries to extract tasks from numbered lists; tasks can also be added manually.
 - Post-mediation review from a proofread transcript pasted by the user, with outcome and follow-up details saved to the case.
 - Layout optimized for narrow mobile screens.
+- Simplified Chinese and English interfaces. AI analyses, work plans, and reviews follow the selected interface language. In English mode, model responses containing CJK text or missing required English headings are rejected rather than saved or displayed. Saved AI content in another language is isolated; user-entered case information is not translated automatically.
 
 Users can configure their own HTTPS API endpoint, model name, and API token in the web app. The token is explicitly saved in the current browser's `localStorage`. It is sent over HTTPS to this app's backend only when an analysis or review is requested, then forwarded to the provider selected by the user. The token is not written to case JSON, application logs, or server configuration files. Scripts that can run in the same browser profile may be able to read locally stored tokens, so save them only on trusted devices and use a trusted provider.
 

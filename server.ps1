@@ -8,6 +8,111 @@ $script:ServiceSecretsDirectory = Join-Path $env:ProgramData 'DiscuProMediation'
 $script:MaxBodyLength = 2097152
 $script:AppPassword = $env:MEDIATION_APP_PASSWORD
 
+function Get-RequestLanguage {
+    param([System.Net.HttpListenerRequest] $Request)
+
+    if ($Request.Headers['X-UI-Language'] -eq 'en') {
+        return 'en'
+    }
+    return 'zh-CN'
+}
+
+function Get-LocalizedText {
+    param(
+        [string] $Language,
+        [string] $Chinese,
+        [string] $English
+    )
+
+    if ($Language -eq 'en') {
+        return $English
+    }
+    return $Chinese
+}
+
+function Get-LocalizedApiError {
+    param(
+        [string] $Message,
+        [string] $Language
+    )
+
+    if ($Language -ne 'en') {
+        return $Message
+    }
+
+    $translations = @{
+        '请求内容过大，请缩短输入后重试。' = 'The request is too large. Shorten the input and try again.'
+        '请求内容不能为空。' = 'The request body cannot be empty.'
+        '工作安排最多只能包含 20 项。' = 'A work plan can contain at most 20 tasks.'
+        '每项工作安排都必须填写事项。' = 'Each work-plan task must have a title.'
+        '请先在“模型设置”中填写 API 地址、模型名称和 API Token。' = 'Enter the API endpoint, model name, and API token in Model Settings first.'
+        'API Token 不能为空，且长度不能超过 4096 个字符。' = 'The API token is required and must be no longer than 4,096 characters.'
+        'API Token 含有不允许的控制字符。' = 'The API token contains unsupported control characters.'
+        '模型名称不能为空，且长度不能超过 200 个字符。' = 'The model name is required and must be no longer than 200 characters.'
+        'API 地址不能为空，且长度不能超过 2048 个字符。' = 'The API endpoint is required and must be no longer than 2,048 characters.'
+        '模型 API 地址无效。' = 'The model API endpoint is invalid.'
+        'API 地址必须是 HTTPS 公网域名，不可包含用户名、密码、查询参数或片段。' = 'The API endpoint must use HTTPS with a public hostname and cannot include credentials, a query, or a fragment.'
+        '无法解析模型 API 域名；请检查地址和网络连接。' = 'Could not resolve the model API hostname. Check the endpoint and network connection.'
+        '模型 API 域名没有可用的公网地址。' = 'The model API hostname has no usable public address.'
+        '模型 API 地址解析到了非公网网络；为保护服务器，不允许连接该地址。' = 'The model API endpoint resolves to a non-public network address. The server will not connect to it.'
+        '模型 API 返回的 UTF-8 JSON 无法解析。' = 'The model API returned invalid UTF-8 JSON.'
+        '访问密码错误或登录已失效。' = 'The access password is incorrect or the session has expired.'
+        '案件编号无效。' = 'The case ID is invalid.'
+        '要更新的案件不存在，请重新载入案件列表。' = 'The case to update was not found. Reload the case list and try again.'
+        '案件不存在。' = 'The case was not found.'
+        '案件编号无效，请先保存案件。' = 'The case ID is invalid. Save the case first.'
+        '案件不存在，请先保存案件。' = 'The case was not found. Save the case first.'
+        '请至少填写对话记录或调解结果。' = 'Enter a transcript or mediation outcome.'
+        '未找到此 API 路径。' = 'The API endpoint was not found.'
+        '未找到此页面。' = 'The page was not found.'
+        '找不到 index.html。' = 'index.html could not be found.'
+        'The model returned CJK text while English output was requested. The response was not saved or displayed; retry or use a model that follows the requested language.' = 'The model returned CJK text while English output was requested. The response was not saved or displayed; retry or use a model that follows the requested language.'
+        'The model response did not follow the required English headings, so it was not saved or displayed. Retry or use a model that follows the requested format.' = 'The model response did not follow the required English headings, so it was not saved or displayed. Retry or use a model that follows the requested format.'
+    }
+    if ($translations.ContainsKey($Message)) {
+        return $translations[$Message]
+    }
+
+    if ($Message -match '^(.+) 超出允许长度。$') {
+        $propertyNames = @{
+            partyA = 'Party A alias'
+            partyB = 'Party B alias'
+            disputeType = 'Dispute type'
+            summary = 'Case background'
+            partyAGoal = 'Party A requests'
+            partyBGoal = 'Party B requests'
+            evidence = 'Evidence'
+            statusNotes = 'Additional notes'
+            title = 'Task title'
+            owner = 'Task owner'
+            due = 'Task timing'
+            details = 'Task details'
+            transcript = 'Transcript'
+            result = 'Mediation outcome'
+            followUp = 'Follow-up notes'
+        }
+        $propertyName = [string]$Matches[1]
+        if ($propertyNames.ContainsKey($propertyName)) {
+            return "$($propertyNames[$propertyName]) exceeds the allowed length."
+        }
+        return 'A text field exceeds the allowed length.'
+    }
+    if ($Message -match '模型在输出上限内未生成最终文本（finish_reason=([^,]*), content_type=([^,]*), message_fields=([^）]*)）') {
+        return "The model did not return final text before the output limit (finish_reason=$($Matches[1]), content_type=$($Matches[2]), message_fields=$($Matches[3])). Hidden reasoning is not displayed. Shorten the case details or increase the output limit, then try again."
+    }
+    if ($Message -match '模型 API 响应中没有可显示文本（choices=([^,]*), finish_reason=([^,]*), content_type=([^,]*), message_fields=([^）]*)）') {
+        return "The model API response contained no displayable text (choices=$($Matches[1]), finish_reason=$($Matches[2]), content_type=$($Matches[3]), message_fields=$($Matches[4])). Response bodies and secrets were not logged or displayed."
+    }
+    if ($Message -match '模型 API 请求失败（HTTP (\d+)）') {
+        return "The model API request failed (HTTP $($Matches[1])). Check the API key, model name, quota, and endpoint compatibility."
+    }
+    if ($Message.StartsWith('无法连接模型 API：')) {
+        return 'Could not connect to the model API. Check the endpoint and network connection.'
+    }
+
+    return 'The request failed unexpectedly. Review the input and server logs, then try again.'
+}
+
 function Unprotect-MachineSecret {
     param([string] $Path)
 
@@ -206,6 +311,10 @@ function Get-CaseRecord {
     if ($Payload.PSObject.Properties['planItems']) {
         $planItems = @(Get-ValidatedPlanItems $Payload.planItems)
     }
+    $analysisLanguage = 'zh-CN'
+    if ($Payload.PSObject.Properties['analysisLanguage'] -and $Payload.analysisLanguage -eq 'en') {
+        $analysisLanguage = 'en'
+    }
     return [PSCustomObject]@{
         id = [string]$Payload.id
         partyA = (Get-ValidatedText $Payload 'partyA' 80)
@@ -217,22 +326,30 @@ function Get-CaseRecord {
         evidence = (Get-ValidatedText $Payload 'evidence' 8000)
         statusNotes = (Get-ValidatedText $Payload 'statusNotes' 5000)
         planItems = $planItems
+        analysisLanguage = $analysisLanguage
     }
 }
 
 function Get-PlanItemsFromText {
-    param([string] $Text)
+    param(
+        [string] $Text,
+        [string] $Language = 'zh-CN'
+    )
 
     $items = @()
     $inPlanSection = $false
     foreach ($line in ($Text -split "`r?`n")) {
         if (-not $inPlanSection) {
-            if ($line -match '^\s*(?:七|7)[、.．]\s*.*(?:工作安排|下一步清单|工作清单)') {
+            if ($Language -eq 'en' -and $line -match '^\s*7[.)]\s*.*(?:workflow|follow-up|work plan|action plan)') {
+                $inPlanSection = $true
+            }
+            elseif ($Language -ne 'en' -and $line -match '^\s*(?:七|7)[、.．]\s*.*(?:工作安排|下一步清单|工作清单)') {
                 $inPlanSection = $true
             }
             continue
         }
-        if ($line -match '^\s*(?:八|8)[、.．]') {
+        if (($Language -eq 'en' -and $line -match '^\s*8[.)]') -or
+            ($Language -ne 'en' -and $line -match '^\s*(?:八|8)[、.．]')) {
             break
         }
         if ($line -match '^\s*(?:[-*•]|\d+[、.．)])\s*(.+?)\s*$') {
@@ -240,9 +357,9 @@ function Get-PlanItemsFromText {
             if (-not [string]::IsNullOrWhiteSpace($title)) {
                 $items += [PSCustomObject]@{
                     title = $title
-                    owner = '待确认'
-                    due = '待确认'
-                    details = '请核对事项并补充完成标准。'
+                    owner = Get-LocalizedText -Language $Language -Chinese '待确认' -English 'To be confirmed'
+                    due = Get-LocalizedText -Language $Language -Chinese '待确认' -English 'To be confirmed'
+                    details = Get-LocalizedText -Language $Language -Chinese '请核对事项并补充完成标准。' -English 'Verify the task and add completion criteria.'
                     done = $false
                 }
             }
@@ -255,7 +372,10 @@ function Get-PlanItemsFromText {
 }
 
 function Convert-AiAnalysisResponse {
-    param([string] $Text)
+    param(
+        [string] $Text,
+        [string] $Language = 'zh-CN'
+    )
 
     $analysis = $Text.Trim()
     $planItems = @()
@@ -267,7 +387,9 @@ function Convert-AiAnalysisResponse {
             $structured = ConvertFrom-Json -InputObject $analysis -ErrorAction Stop
         }
         catch {
-            $planWarning = '模型返回的 JSON 格式未通过校验；已尝试从普通文本中提取工作安排。'
+            $planWarning = Get-LocalizedText -Language $Language `
+                -Chinese '模型返回的 JSON 格式未通过校验；已尝试从普通文本中提取工作安排。' `
+                -English 'The model returned invalid JSON. The app tried to extract work-plan tasks from the text.'
         }
         if ($structured -and $structured.PSObject.Properties['analysis']) {
             $structuredAnalysis = [string]$structured.analysis
@@ -279,7 +401,9 @@ function Convert-AiAnalysisResponse {
                     }
                 }
                 catch {
-                    $planWarning = '模型工作安排中的字段格式不合格；已尝试从分析正文提取工作清单。'
+                    $planWarning = Get-LocalizedText -Language $Language `
+                        -Chinese '模型工作安排中的字段格式不合格；已尝试从分析正文提取工作清单。' `
+                        -English 'The model returned invalid work-plan fields. The app tried to extract tasks from the analysis text.'
                 }
                 if ($planItems.Count -gt 0) {
                     return [PSCustomObject]@{
@@ -289,7 +413,9 @@ function Convert-AiAnalysisResponse {
                     }
                 }
                 if ([string]::IsNullOrWhiteSpace($planWarning)) {
-                    $planWarning = '模型没有提供结构化工作安排；分析正文已保留，请手动新增事项。'
+                    $planWarning = Get-LocalizedText -Language $Language `
+                        -Chinese '模型没有提供结构化工作安排；分析正文已保留，请手动新增事项。' `
+                        -English 'The model did not provide a structured work plan. The analysis was kept; add tasks manually.'
                 }
             }
         }
@@ -306,18 +432,24 @@ function Convert-AiAnalysisResponse {
             $planItems = @(Get-ValidatedPlanItems $parsedItems)
         }
         catch {
-            $planWarning = '模型返回的工作安排格式未通过校验；已尝试从普通文本中提取。'
+            $planWarning = Get-LocalizedText -Language $Language `
+                -Chinese '模型返回的工作安排格式未通过校验；已尝试从普通文本中提取。' `
+                -English 'The model returned an invalid work plan. The app tried to extract tasks from the text.'
         }
         $analysis = [System.Text.RegularExpressions.Regex]::Replace($analysis, $pattern, '').Trim()
     }
 
     if ($planItems.Count -eq 0) {
-        $planItems = @(Get-PlanItemsFromText $analysis)
+        $planItems = @(Get-PlanItemsFromText -Text $analysis -Language $Language)
         if ($planItems.Count -gt 0) {
-            $planWarning = '已从文本工作清单提取事项；请补充或核对负责人、时间和完成标准。'
+            $planWarning = Get-LocalizedText -Language $Language `
+                -Chinese '已从文本工作清单提取事项；请补充或核对负责人、时间和完成标准。' `
+                -English 'Tasks were extracted from the text. Add or verify owners, timing, and completion criteria.'
         }
         elseif ([string]::IsNullOrWhiteSpace($planWarning)) {
-            $planWarning = '模型未返回可识别的工作安排；分析正文已保留，请手动新增事项。'
+            $planWarning = Get-LocalizedText -Language $Language `
+                -Chinese '模型未返回可识别的工作安排；分析正文已保留，请手动新增事项。' `
+                -English 'No recognizable work-plan tasks were returned. The analysis was kept; add tasks manually.'
         }
     }
 
@@ -330,9 +462,53 @@ function Convert-AiAnalysisResponse {
 }
 
 function Get-CasePrompt {
-    param([object] $Case)
+    param(
+        [object] $Case,
+        [string] $Language = 'zh-CN'
+    )
 
-    $caseJson = ConvertTo-Json -InputObject $Case -Depth 20
+    $caseInput = [PSCustomObject]@{
+        partyA = $Case.partyA
+        partyB = $Case.partyB
+        disputeType = $Case.disputeType
+        summary = $Case.summary
+        partyAGoal = $Case.partyAGoal
+        partyBGoal = $Case.partyBGoal
+        evidence = $Case.evidence
+        statusNotes = $Case.statusNotes
+        planItems = @($Case.planItems)
+    }
+    $caseJson = ConvertTo-Json -InputObject $caseInput -Depth 20
+    if ($Language -eq 'en') {
+        return @"
+You are an assistant for civil dispute mediation. Analyze only the information provided. Do not invent facts, legal grounds, precedents, or web-search results. Clearly distinguish party statements, verified facts, items to verify, and analytical hypotheses. Remain neutral and respectful; do not prejudge responsibility or suggest coercive or manipulative language. Remind the mediator to verify key information and assess safety and voluntary participation, and to seek qualified legal advice when appropriate. This is not legal advice and does not replace the mediator's judgment.
+
+Write all model-authored content in English. Paraphrase source material in English rather than quoting Chinese or other non-English text. Refer to the parties as Party A and Party B; do not repeat personal names or identifying details. Do not output internal reasoning.
+
+The final response must be exactly one valid JSON object, with no Markdown fences, preamble, or extra fields. It must contain these two fields:
+{
+  "analysis": "English mediation analysis organized under the seven headings below",
+  "planItems": [
+    {
+      "title": "One specific, actionable follow-up task",
+      "owner": "Suggested owner or To be confirmed",
+      "due": "Suggested timing or To be confirmed",
+      "details": "What to verify or the completion criteria",
+      "done": false
+    }
+  ]
+}
+
+Format requirements:
+- The analysis must contain these seven sections, using these exact headings: 1. Known information and facts to verify; 2. Possible core requests of each party (label hypotheses); 3. Communication priorities and suggested questions; 4. Negotiable options (state assumptions, benefits, and drawbacks; do not decide for the parties); 5. Respectful suggested wording for Party A and Party B; 6. Comparable cases; 7. Mediator workflow and follow-up plan.
+- Section 6, Comparable cases: internet search is not connected. Do not claim to have searched online and do not invent cases, sources, or outcomes. State that research remains to be done and suggest search keywords without personal identifiers.
+- Keep each section concise, with no more than two key points. Include at most six brief tasks in planItems. Every task must contain title, owner, due, details, and a Boolean done value. Tasks must follow from the case information; do not invent promises. If no specific task is justified, provide one task for the mediator to confirm.
+- Escape newlines and quotation marks in the analysis string according to JSON rules.
+
+Case information:
+$caseJson
+"@
+    }
     return @"
 你是民事纠纷调解工作的辅助工具。请仅依据提供的信息分析，不要补造事实、法律依据、判例或互联网检索结果。明确区分当事人陈述、已核实事实、待核实信息和分析推测；尊重双方，不预断责任，不提供强迫或操纵式话术。提醒调解员核对关键信息、评估安全与自愿性，必要时建议寻求专业法律意见。内容不是法律意见，也不代替调解员判断。
 
@@ -366,8 +542,37 @@ function Get-ReviewPrompt {
         [object] $Case,
         [string] $Transcript,
         [string] $Result,
-        [string] $FollowUp
+        [string] $FollowUp,
+        [string] $Language = 'zh-CN'
     )
+
+    if ($Language -eq 'en') {
+        $reviewInput = @{
+            DisputeType = $Case.disputeType
+            KnownBackground = $Case.summary
+            PartyARequests = $Case.partyAGoal
+            PartyBRequests = $Case.partyBGoal
+            Transcript = $Transcript
+            MediationOutcome = $Result
+            FollowUp = $FollowUp
+        } | ConvertTo-Json -Depth 12
+        return @"
+You are an assistant for documenting and reviewing a civil mediation. Summarize only the provided information. Do not infer missing facts or invent promises or agreement terms. Distinguish confirmed events from uncertainty. Be neutral, concise, and respectful; explicitly identify anything that requires a person to verify or add. This summary is not a formal legal document.
+
+Write all model-authored content in English. Paraphrase source material in English rather than quoting Chinese or other non-English text. Refer to the parties as Party A and Party B; do not repeat personal names or identifying details. Do not output internal reasoning. Keep each section concise and prioritize facts, unresolved issues, and follow-up actions.
+
+Use these exact headings:
+1. Mediation process summary
+2. Main positions, concerns, and areas of agreement
+3. Confirmed outcomes or agreement terms (only restate the input)
+4. Unresolved issues or items requiring verification
+5. Follow-up actions (owner, task, and deadline; use "To be confirmed" when not provided)
+6. Mediator's reflection and suggestions for the next conversation
+
+Record:
+$reviewInput
+"@
+    }
 
     $reviewInput = @{
         案件类型 = $Case.disputeType
@@ -393,6 +598,49 @@ function Get-ReviewPrompt {
 记录：
 $reviewInput
 "@
+}
+
+function Assert-ModelResponseLanguage {
+    param(
+        [string] $Text,
+        [string] $Language,
+        [ValidateSet('analysis', 'review')]
+        [string] $Kind
+    )
+
+    if ($Language -ne 'en') {
+        return
+    }
+    if ($Text -match '[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]') {
+        throw 'The model returned CJK text while English output was requested. The response was not saved or displayed; retry or use a model that follows the requested language.'
+    }
+
+    if ($Kind -eq 'analysis') {
+        $requiredHeadings = @(
+            '1. Known information and facts to verify',
+            '2. Possible core requests of each party (label hypotheses)',
+            '3. Communication priorities and suggested questions',
+            '4. Negotiable options (state assumptions, benefits, and drawbacks; do not decide for the parties)',
+            '5. Respectful suggested wording for Party A and Party B',
+            '6. Comparable cases',
+            '7. Mediator workflow and follow-up plan'
+        )
+    }
+    else {
+        $requiredHeadings = @(
+            '1. Mediation process summary',
+            '2. Main positions, concerns, and areas of agreement',
+            '3. Confirmed outcomes or agreement terms (only restate the input)',
+            '4. Unresolved issues or items requiring verification',
+            '5. Follow-up actions (owner, task, and deadline; use "To be confirmed" when not provided)',
+            "6. Mediator's reflection and suggestions for the next conversation"
+        )
+    }
+    foreach ($heading in $requiredHeadings) {
+        if (-not $Text.Contains($heading)) {
+            throw 'The model response did not follow the required English headings, so it was not saved or displayed. Retry or use a model that follows the requested format.'
+        }
+    }
 }
 
 function Test-PublicModelApiAddress {
@@ -646,6 +894,7 @@ function Invoke-Api {
 
     $path = $Context.Request.Url.AbsolutePath
     $method = $Context.Request.HttpMethod.ToUpperInvariant()
+    $requestLanguage = Get-RequestLanguage -Request $Context.Request
     if (-not $path.StartsWith('/api/')) {
         return $false
     }
@@ -656,7 +905,8 @@ function Invoke-Api {
         $providedPassword = $Matches[1]
     }
     if (-not [string]::Equals($providedPassword, $script:AppPassword, [System.StringComparison]::Ordinal)) {
-        Send-Json -Context $Context -StatusCode 401 -Value @{ error = '访问密码错误或登录已失效。' }
+        $errorMessage = Get-LocalizedApiError -Message '访问密码错误或登录已失效。' -Language $requestLanguage
+        Send-Json -Context $Context -StatusCode 401 -Value @{ error = $errorMessage }
         return $true
     }
 
@@ -689,6 +939,9 @@ function Invoke-Api {
             }
             if (-not $Payload.PSObject.Properties['planItems']) {
                 $record.planItems = @($existing.planItems)
+            }
+            if (-not $Payload.PSObject.Properties['analysisLanguage']) {
+                $record.analysisLanguage = if ($existing.analysisLanguage -eq 'en') { 'en' } else { 'zh-CN' }
             }
             $record | Add-Member -NotePropertyName createdAt -NotePropertyValue $existing.createdAt
             $record | Add-Member -NotePropertyName analysis -NotePropertyValue $existing.analysis
@@ -728,16 +981,25 @@ function Invoke-Api {
         if (-not $case) {
             throw '案件不存在，请先保存案件。'
         }
-        $modelResponse = Invoke-ModelChatCompletion -Prompt (Get-CasePrompt $case) -MaximumTokens 8000 -ModelConfig $modelConfig
-        $analysisResult = Convert-AiAnalysisResponse -Text $modelResponse
+        $prompt = Get-CasePrompt -Case $case -Language $requestLanguage
+        $modelResponse = Invoke-ModelChatCompletion -Prompt $prompt -MaximumTokens 8000 -ModelConfig $modelConfig
+        Assert-ModelResponseLanguage -Text $modelResponse -Language $requestLanguage -Kind 'analysis'
+        $analysisResult = Convert-AiAnalysisResponse -Text $modelResponse -Language $requestLanguage
         $case.analysis = $analysisResult.analysis
         $case.planItems = @($analysisResult.planItems)
+        if ($case.PSObject.Properties['analysisLanguage']) {
+            $case.analysisLanguage = $requestLanguage
+        }
+        else {
+            $case | Add-Member -NotePropertyName analysisLanguage -NotePropertyValue $requestLanguage
+        }
         $case.updatedAt = [DateTime]::UtcNow.ToString('o')
         Write-Cases $cases
         Send-Json -Context $Context -StatusCode 200 -Value @{
             analysis = $analysisResult.analysis
             planItems = @($analysisResult.planItems)
             planWarning = $analysisResult.planWarning
+            analysisLanguage = $requestLanguage
         }
         return $true
     }
@@ -763,25 +1025,24 @@ function Invoke-Api {
             throw '请至少填写对话记录或调解结果。'
         }
 
+        $prompt = Get-ReviewPrompt -Case $case -Transcript $transcript -Result $resultText -FollowUp $followUp -Language $requestLanguage
+        $summary = Invoke-ModelChatCompletion -Prompt $prompt -MaximumTokens 8000 -ModelConfig $modelConfig
+        Assert-ModelResponseLanguage -Text $summary -Language $requestLanguage -Kind 'review'
         $case.review = [PSCustomObject]@{
             transcript = $transcript
             result = $resultText
             followUp = $followUp
-            summary = ''
+            summary = $summary
+            language = $requestLanguage
         }
         $case.updatedAt = [DateTime]::UtcNow.ToString('o')
         Write-Cases $cases
-
-        $prompt = Get-ReviewPrompt -Case $case -Transcript $transcript -Result $resultText -FollowUp $followUp
-        $summary = Invoke-ModelChatCompletion -Prompt $prompt -MaximumTokens 8000 -ModelConfig $modelConfig
-        $case.review.summary = $summary
-        $case.updatedAt = [DateTime]::UtcNow.ToString('o')
-        Write-Cases $cases
-        Send-Json -Context $Context -StatusCode 200 -Value @{ summary = $summary }
+        Send-Json -Context $Context -StatusCode 200 -Value @{ summary = $summary; language = $requestLanguage }
         return $true
     }
 
-    Send-Json -Context $Context -StatusCode 404 -Value @{ error = '未找到此 API 路径。' }
+    $errorMessage = Get-LocalizedApiError -Message '未找到此 API 路径。' -Language $requestLanguage
+    Send-Json -Context $Context -StatusCode 404 -Value @{ error = $errorMessage }
     return $true
 }
 
@@ -814,12 +1075,14 @@ try {
             if (-not $handled) {
                 $requestedPath = $context.Request.Url.AbsolutePath
                 if ($requestedPath -ne '/' -and $requestedPath -ne '/index.html') {
-                    Send-Json -Context $context -StatusCode 404 -Value @{ error = '未找到此页面。' }
+                    $errorMessage = Get-LocalizedApiError -Message '未找到此页面。' -Language (Get-RequestLanguage $context.Request)
+                    Send-Json -Context $context -StatusCode 404 -Value @{ error = $errorMessage }
                     continue
                 }
                 $indexPath = Join-Path $script:RootPath 'index.html'
                 if (-not (Test-Path -LiteralPath $indexPath)) {
-                    Send-Json -Context $context -StatusCode 500 -Value @{ error = '找不到 index.html。' }
+                    $errorMessage = Get-LocalizedApiError -Message '找不到 index.html。' -Language (Get-RequestLanguage $context.Request)
+                    Send-Json -Context $context -StatusCode 500 -Value @{ error = $errorMessage }
                     continue
                 }
                 $bytes = [System.IO.File]::ReadAllBytes($indexPath)
@@ -827,16 +1090,17 @@ try {
             }
         }
         catch {
-            $message = $_.Exception.Message
-            Write-Warning $message
+            $rawMessage = $_.Exception.Message
+            Write-Warning $rawMessage
+            $message = Get-LocalizedApiError -Message $rawMessage -Language (Get-RequestLanguage $context.Request)
             $statusCode = 400
-            if ($message.StartsWith('无法解析模型 API 域名；') -or $message.StartsWith('模型 API 地址解析到了')) {
+            if ($rawMessage.StartsWith('无法解析模型 API 域名；') -or $rawMessage.StartsWith('模型 API 地址解析到了')) {
                 $statusCode = 400
             }
-            elseif ($message.StartsWith('模型 API 请求失败（') -or $message.StartsWith('无法连接模型 API：')) {
+            elseif ($rawMessage.StartsWith('模型 API 请求失败（') -or $rawMessage.StartsWith('无法连接模型 API：')) {
                 $statusCode = 502
             }
-            elseif ($message.StartsWith('模型 API')) {
+            elseif ($rawMessage.StartsWith('模型 API')) {
                 $statusCode = 503
             }
             try {
