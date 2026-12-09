@@ -1,0 +1,558 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7fb">
+  <title>语音识别工具</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+      color: #17243b;
+      background: #f5f7fb;
+      --blue: #3156c8;
+      --line: #dce3ef;
+      --muted: #64728a;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 320px; }
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+    button:disabled { opacity: .55; cursor: wait; }
+    .shell { max-width: 920px; margin: 0 auto; padding: 20px; }
+    .panel, .card { border: 1px solid var(--line); border-radius: 14px; background: #fff; box-shadow: 0 3px 14px rgba(28, 48, 88, .04); }
+    .panel { padding: 22px; margin-bottom: 16px; }
+    header, .actions, .language-switch { display: flex; align-items: center; gap: 10px; }
+    header { justify-content: space-between; margin-bottom: 18px; }
+    h1 { margin: 0; font-size: 24px; }
+    h2 { margin: 0 0 12px; font-size: 19px; }
+    p { line-height: 1.6; }
+    .muted, .status { color: var(--muted); }
+    .notice { border: 1px solid #e8c879; border-radius: 10px; padding: 12px 14px; margin: 0 0 16px; background: #fff8e6; color: #654b14; line-height: 1.55; font-size: 14px; }
+    .field { margin: 14px 0; }
+    label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600; }
+    input[type="password"], input[type="file"] { width: 100%; padding: 10px 11px; border: 1px solid #cbd5e4; border-radius: 8px; background: white; }
+    .primary, .secondary, .language-button { border: 1px solid var(--line); border-radius: 9px; padding: 10px 14px; color: #34425b; background: #fff; }
+    .primary { border: 0; background: var(--blue); color: white; font-weight: 600; }
+    .language-switch { margin: 12px 0; }
+    .language-button[aria-pressed="true"] { border-color: var(--blue); background: #eff3ff; color: var(--blue); font-weight: 600; }
+    .actions { flex-wrap: wrap; margin-top: 14px; }
+    .consent { display: flex; align-items: flex-start; gap: 9px; margin-top: 14px; color: #43516a; font-size: 13px; font-weight: 400; line-height: 1.5; }
+    .consent input { margin-top: 3px; }
+    .status { min-height: 22px; margin: 10px 0 0; font-size: 13px; overflow-wrap: anywhere; }
+    .status.error { color: #a52e38; }
+    .status.ok { color: #247248; }
+    .result { min-height: 110px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; padding: 14px; border: 1px solid var(--line); border-radius: 9px; background: #f6f8fc; }
+    .hidden { display: none !important; }
+    .login { max-width: 440px; margin: 12vh auto; }
+    a { color: var(--blue); }
+    @media (max-width: 600px) {
+      .shell { padding: 12px; }
+      .panel { padding: 16px; }
+      header { align-items: flex-start; }
+      h1 { font-size: 21px; }
+      .actions button { flex: 1; }
+    }
+  </style>
+</head>
+<body>
+  <main id="loginView" class="shell login hidden">
+    <section class="panel">
+      <h1>语音识别工具</h1>
+      <p class="muted">使用本机语音服务访问密码登录。</p>
+      <form id="loginForm">
+        <div class="field">
+          <label for="password">访问密码</label>
+          <input id="password" type="password" autocomplete="current-password" required>
+        </div>
+        <button class="primary" type="submit">登录</button>
+        <p id="loginStatus" class="status" role="status"></p>
+      </form>
+    </section>
+  </main>
+
+  <main id="appView" class="shell hidden">
+    <header>
+      <div>
+        <h1>语音识别工具</h1>
+        <p class="muted">本地音频识别与麦克风分段实时识别；支持中文原文和英文翻译。</p>
+      </div>
+      <div class="actions">
+        <a class="secondary" href="index.html">返回调解助手</a>
+        <button id="logoutButton" class="secondary" type="button">退出</button>
+      </div>
+    </header>
+
+    <section class="notice">
+      音频将经本站后端发送至星辰 MaaS 语音识别接口；选择英文时，识别文本会再发送到 Xing4.1-Preview 翻译。请确认已取得必要授权并避免录入不必要的个人信息。API Key 仅保存在当前浏览器；服务器只在处理请求期间使用，不写入磁盘或日志。麦克风仅在点击“开始实时识别”后启用。
+    </section>
+
+    <section class="panel" aria-labelledby="keyTitle">
+      <h2 id="keyTitle">星辰 MaaS API Key</h2>
+      <p class="muted">填写语音识别 API Key。可选择保存到此浏览器；共享设备请勿保存。</p>
+      <div class="field">
+        <label for="apiKey">API Key</label>
+        <input id="apiKey" type="password" maxlength="4096" autocomplete="new-password" spellcheck="false">
+      </div>
+      <div class="actions">
+        <button id="saveKeyButton" class="secondary" type="button">保存到此浏览器</button>
+        <button id="clearKeyButton" class="secondary" type="button">清除本机 Key</button>
+      </div>
+      <p id="keyStatus" class="status" role="status"></p>
+    </section>
+
+    <section class="panel" aria-labelledby="fileTitle">
+      <h2 id="fileTitle">非实时识别：本地音频文件</h2>
+      <p class="muted">选择浏览器可解码的音频文件。长音频会转换为 16 kHz、单声道 PCM 并分段提交，每段不超过 45 秒。</p>
+      <div class="field">
+        <label for="audioFile">音频文件</label>
+        <input id="audioFile" type="file" accept="audio/*,.wav,.mp3,.m4a,.aac,.ogg,.webm,.flac">
+      </div>
+      <label class="consent"><input id="fileConsent" type="checkbox"><span>我已取得必要授权，并同意将所选音频发送到星辰 MaaS 进行识别。</span></label>
+      <div class="actions">
+        <button id="recognizeFileButton" class="primary" type="button">识别音频文件</button>
+      </div>
+      <p id="fileStatus" class="status" role="status"></p>
+    </section>
+
+    <section class="panel" aria-labelledby="liveTitle">
+      <h2 id="liveTitle">实时识别：麦克风</h2>
+      <p class="muted">浏览器每约 8 秒提交一个音频片段并追加识别结果；需要 HTTPS 或本机 localhost，以及麦克风权限。点击停止会提交最后一段。</p>
+      <label class="consent"><input id="liveConsent" type="checkbox"><span>我已告知现场相关人员并取得必要授权，同意在本次操作期间采集麦克风音频并发送到星辰 MaaS。</span></label>
+      <div class="actions">
+        <button id="startLiveButton" class="primary" type="button">开始实时识别</button>
+        <button id="stopLiveButton" class="secondary" type="button" disabled>停止识别</button>
+      </div>
+      <p id="liveStatus" class="status" role="status"></p>
+    </section>
+
+    <section class="panel" aria-labelledby="resultTitle">
+      <h2 id="resultTitle">识别结果</h2>
+      <div class="language-switch" role="group" aria-label="结果语言">
+        <button id="showChineseButton" class="language-button" type="button" aria-pressed="true">中文原文</button>
+        <button id="showEnglishButton" class="language-button" type="button" aria-pressed="false">English 翻译</button>
+        <button id="clearResultButton" class="secondary" type="button">清空结果</button>
+      </div>
+      <div id="resultText" class="result" aria-live="polite"></div>
+      <p id="translationStatus" class="status" role="status"></p>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      "use strict";
+      var token = "";
+      var speechApiKey = "";
+      var appBasePath = window.location.pathname === "/mediation" ||
+        window.location.pathname.indexOf("/mediation/") === 0 ? "/mediation" : "";
+      var apiKeyStorageKey = "discuProSpeechApiKey";
+      var recognizedText = "";
+      var translatedText = "";
+      var displayLanguage = "zh";
+      var recording = false;
+      var audioContext = null;
+      var mediaStream = null;
+      var processor = null;
+      var sampleBlocks = [];
+      var sampleCount = 0;
+      var liveSampleRate = 16000;
+      var liveApiKey = "";
+      var queuedRecognition = Promise.resolve();
+      var liveError = null;
+      var liveChunkSeconds = 8;
+
+      function setStatus(id, text, kind) {
+        var element = document.getElementById(id);
+        element.textContent = text || "";
+        element.className = "status" + (kind ? " " + kind : "");
+      }
+
+      function api(path, body) {
+        return fetch(appBasePath + path, {
+          method: "POST",
+          headers: {
+            "Authorization": "Bearer " + token,
+            "Content-Type": "application/json; charset=utf-8"
+          },
+          body: JSON.stringify(body)
+        }).then(async function (response) {
+          var data = await response.json().catch(function () { return {}; });
+          if (response.status === 401) {
+            token = "";
+            sessionStorage.removeItem("mediationPassword");
+            showLogin("登录已失效，请重新登录。");
+          }
+          if (!response.ok) throw new Error(data.error || ("请求失败（" + response.status + "）"));
+          return data;
+        });
+      }
+
+      function showLogin(message) {
+        document.getElementById("appView").classList.add("hidden");
+        document.getElementById("loginView").classList.remove("hidden");
+        setStatus("loginStatus", message || "", message ? "error" : "");
+      }
+
+      function showApp() {
+        document.getElementById("loginView").classList.add("hidden");
+        document.getElementById("appView").classList.remove("hidden");
+      }
+
+      function currentApiKey() {
+        var inputKey = document.getElementById("apiKey").value.trim();
+        return inputKey || speechApiKey;
+      }
+
+      function requireApiKey() {
+        var key = currentApiKey();
+        if (!key || key.length > 4096) throw new Error("请先填写有效的星辰 MaaS API Key。");
+        return key;
+      }
+
+      function recognizeAudio(wavBlob, key) {
+        return wavBlob.arrayBuffer().then(function (buffer) {
+          var bytes = new Uint8Array(buffer);
+          var binary = "";
+          var step = 0x8000;
+          for (var offset = 0; offset < bytes.length; offset += step) {
+            binary += String.fromCharCode.apply(null, bytes.subarray(offset, Math.min(offset + step, bytes.length)));
+          }
+          var audioData = btoa(binary);
+          if (audioData.length > 4 * 1024 * 1024) throw new Error("音频分段超过 4 MB 接口上限，请缩短分段。");
+          return api("/api/speech/recognize", { apiKey: key, audio_data: audioData });
+        }).then(function (data) {
+          return data.text || "";
+        });
+      }
+
+      function renderResult() {
+        var text = displayLanguage === "zh" ? recognizedText : translatedText;
+        document.getElementById("resultText").textContent = text || "";
+        document.getElementById("showChineseButton").setAttribute("aria-pressed", String(displayLanguage === "zh"));
+        document.getElementById("showEnglishButton").setAttribute("aria-pressed", String(displayLanguage === "en"));
+      }
+
+      function addRecognizedText(text) {
+        if (text && text.trim()) {
+          recognizedText = [recognizedText, text.trim()].filter(Boolean).join("\n");
+          translatedText = "";
+          displayLanguage = "zh";
+          renderResult();
+        }
+      }
+
+      function encodePcm(floatSamples, sampleRate) {
+        var targetRate = 16000;
+        var outputLength = Math.floor(floatSamples.length * targetRate / sampleRate);
+        if (outputLength < 1) throw new Error("音频片段为空。");
+        var pcm = new ArrayBuffer(outputLength * 2);
+        var view = new DataView(pcm);
+        for (var sample = 0; sample < outputLength; sample++) {
+          var sourceStart = Math.floor(sample * sampleRate / targetRate);
+          var sourceEnd = Math.max(sourceStart + 1, Math.floor((sample + 1) * sampleRate / targetRate));
+          sourceEnd = Math.min(sourceEnd, floatSamples.length);
+          var total = 0;
+          for (var sourceIndex = sourceStart; sourceIndex < sourceEnd; sourceIndex++) total += floatSamples[sourceIndex];
+          var value = Math.max(-1, Math.min(1, total / Math.max(1, sourceEnd - sourceStart)));
+          view.setInt16(sample * 2, value < 0 ? value * 32768 : value * 32767, true);
+        }
+        return new Blob([pcm], { type: "application/octet-stream" });
+      }
+
+      function monoSamples(buffer, startFrame, endFrame) {
+        var channelCount = buffer.numberOfChannels;
+        var result = new Float32Array(endFrame - startFrame);
+        for (var channel = 0; channel < channelCount; channel++) {
+          var data = buffer.getChannelData(channel);
+          for (var frame = startFrame; frame < endFrame; frame++) {
+            result[frame - startFrame] += data[frame] / channelCount;
+          }
+        }
+        return result;
+      }
+
+      function updateTranslations() {
+        translatedText = "";
+        displayLanguage = "zh";
+        renderResult();
+        setStatus("translationStatus", "", "");
+      }
+
+      document.getElementById("loginForm").addEventListener("submit", async function (event) {
+        event.preventDefault();
+        token = document.getElementById("password").value;
+        try {
+          await api("/api/session", {});
+          sessionStorage.setItem("mediationPassword", token);
+          showApp();
+        } catch (error) {
+          setStatus("loginStatus", error.message, "error");
+        }
+      });
+
+      document.getElementById("logoutButton").addEventListener("click", function () {
+        if (recording) return;
+        token = "";
+        sessionStorage.removeItem("mediationPassword");
+        showLogin("");
+      });
+
+      document.getElementById("saveKeyButton").addEventListener("click", function () {
+        try {
+          var key = document.getElementById("apiKey").value.trim();
+          if (!key || key.length > 4096) throw new Error("请填写有效的 API Key。");
+          localStorage.setItem(apiKeyStorageKey, key);
+          speechApiKey = key;
+          setStatus("keyStatus", "API Key 已保存在当前浏览器。", "ok");
+        } catch (error) {
+          setStatus("keyStatus", error.message, "error");
+        }
+      });
+
+      document.getElementById("clearKeyButton").addEventListener("click", function () {
+        try {
+          localStorage.removeItem(apiKeyStorageKey);
+          speechApiKey = "";
+          document.getElementById("apiKey").value = "";
+          setStatus("keyStatus", "已清除此浏览器保存的 API Key。", "ok");
+        } catch (error) {
+          setStatus("keyStatus", "无法清除浏览器本地设置：" + error.message, "error");
+        }
+      });
+
+      document.getElementById("recognizeFileButton").addEventListener("click", async function () {
+        var button = document.getElementById("recognizeFileButton");
+        var file = document.getElementById("audioFile").files[0];
+        if (!file) {
+          setStatus("fileStatus", "请先选择一个音频文件。", "error");
+          return;
+        }
+        if (!document.getElementById("fileConsent").checked) {
+          setStatus("fileStatus", "请先确认音频处理授权。", "error");
+          return;
+        }
+        button.disabled = true;
+        setStatus("fileStatus", "正在读取并解码音频…", "");
+        try {
+          var key = requireApiKey();
+          if (file.size > 100 * 1024 * 1024) throw new Error("音频文件不能超过 100 MB。");
+          var AudioContextType = window.AudioContext || window.webkitAudioContext;
+          if (!AudioContextType) throw new Error("此浏览器不支持 Web Audio 音频解码。");
+          var fileAudioContext = new AudioContextType();
+          var decoded;
+          try {
+            decoded = await fileAudioContext.decodeAudioData(await file.arrayBuffer());
+          } finally {
+            await fileAudioContext.close();
+          }
+          recognizedText = "";
+          updateTranslations();
+          renderResult();
+          var chunkFrames = decoded.sampleRate * 45;
+          var chunkTotal = Math.ceil(decoded.length / chunkFrames);
+          for (var chunk = 0; chunk < chunkTotal; chunk++) {
+            var start = chunk * chunkFrames;
+            var end = Math.min(decoded.length, start + chunkFrames);
+            var samples = monoSamples(decoded, start, end);
+            var wav = encodePcm(samples, decoded.sampleRate);
+            setStatus("fileStatus", "正在识别第 " + (chunk + 1) + " / " + chunkTotal + " 段…", "");
+            var result = await recognizeAudio(wav, key);
+            addRecognizedText(result);
+          }
+          if (!recognizedText) throw new Error("没有检测到可显示的语音内容。");
+          setStatus("fileStatus", "音频识别完成。", "ok");
+        } catch (error) {
+          setStatus("fileStatus", error.message, "error");
+        } finally {
+          button.disabled = false;
+        }
+      });
+
+      function takeLiveSamples() {
+        if (!sampleCount) return null;
+        var combined = new Float32Array(sampleCount);
+        var offset = 0;
+        sampleBlocks.forEach(function (block) {
+          combined.set(block, offset);
+          offset += block.length;
+        });
+        sampleBlocks = [];
+        sampleCount = 0;
+        return combined;
+      }
+
+      function enqueueLiveSamples(samples) {
+        if (!samples || !samples.length) return;
+        var power = 0;
+        for (var index = 0; index < samples.length; index += 8) power += samples[index] * samples[index];
+        var rms = Math.sqrt(power / Math.max(1, Math.ceil(samples.length / 8)));
+        if (rms < 0.003) return;
+        var key = liveApiKey || requireApiKey();
+        var wav = encodePcm(samples, liveSampleRate);
+        queuedRecognition = queuedRecognition.then(async function () {
+          setStatus("liveStatus", "正在识别实时音频片段…", "");
+          var text = await recognizeAudio(wav, key);
+          addRecognizedText(text);
+          setStatus("liveStatus", "实时识别中；已提交音频片段。", "ok");
+        }).catch(function (error) {
+          liveError = error;
+          setStatus("liveStatus", error.message, "error");
+        });
+      }
+
+      async function cleanupMicrophone() {
+        if (processor) {
+          processor.onaudioprocess = null;
+          processor.disconnect();
+          processor = null;
+        }
+        if (mediaStream) {
+          mediaStream.getTracks().forEach(function (track) { track.stop(); });
+          mediaStream = null;
+        }
+        if (audioContext && audioContext.state !== "closed") {
+          await audioContext.close();
+          audioContext = null;
+        }
+      }
+
+      document.getElementById("startLiveButton").addEventListener("click", async function () {
+        if (!document.getElementById("liveConsent").checked) {
+          setStatus("liveStatus", "请先确认已告知相关人员并取得必要授权。", "error");
+          return;
+        }
+        var startButton = document.getElementById("startLiveButton");
+        var stopButton = document.getElementById("stopLiveButton");
+        startButton.disabled = true;
+        try {
+          liveApiKey = requireApiKey();
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            throw new Error("当前浏览器不支持麦克风录入；请使用 HTTPS 页面和较新的浏览器。");
+          }
+          var AudioContextType = window.AudioContext || window.webkitAudioContext;
+          if (!AudioContextType) throw new Error("此浏览器不支持实时音频处理。");
+          mediaStream = await navigator.mediaDevices.getUserMedia({
+            audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+          });
+          audioContext = new AudioContextType();
+          await audioContext.resume();
+          liveSampleRate = audioContext.sampleRate;
+          var source = audioContext.createMediaStreamSource(mediaStream);
+          processor = audioContext.createScriptProcessor(4096, 1, 1);
+          sampleBlocks = [];
+          sampleCount = 0;
+          queuedRecognition = Promise.resolve();
+          liveError = null;
+          recognizedText = "";
+          updateTranslations();
+          recording = true;
+          processor.onaudioprocess = function (event) {
+            if (!recording) return;
+            var input = event.inputBuffer.getChannelData(0);
+            var copy = new Float32Array(input);
+            sampleBlocks.push(copy);
+            sampleCount += copy.length;
+            if (sampleCount >= audioContext.sampleRate * liveChunkSeconds) {
+              enqueueLiveSamples(takeLiveSamples());
+            }
+            var output = event.outputBuffer.getChannelData(0);
+            output.fill(0);
+          };
+          source.connect(processor);
+          processor.connect(audioContext.destination);
+          startButton.disabled = true;
+          stopButton.disabled = false;
+          setStatus("liveStatus", "麦克风已开启；实时识别中…", "ok");
+        } catch (error) {
+          await cleanupMicrophone();
+          recording = false;
+          liveApiKey = "";
+          startButton.disabled = false;
+          setStatus("liveStatus", error.message, "error");
+        }
+      });
+
+      document.getElementById("stopLiveButton").addEventListener("click", async function () {
+        if (!recording) return;
+        recording = false;
+        document.getElementById("stopLiveButton").disabled = true;
+        try {
+          await cleanupMicrophone();
+          enqueueLiveSamples(takeLiveSamples());
+          await queuedRecognition;
+          if (liveError) {
+            setStatus("liveStatus", "识别已停止；部分音频未能处理：" + liveError.message, "error");
+          } else {
+            setStatus("liveStatus", recognizedText ? "实时识别已停止。" : "实时识别已停止，未检测到语音。", recognizedText ? "ok" : "");
+          }
+        } catch (error) {
+          setStatus("liveStatus", "停止识别时出错：" + error.message, "error");
+        } finally {
+          document.getElementById("startLiveButton").disabled = false;
+          document.getElementById("stopLiveButton").disabled = true;
+          liveApiKey = "";
+        }
+      });
+
+      document.getElementById("showChineseButton").addEventListener("click", function () {
+        displayLanguage = "zh";
+        renderResult();
+      });
+
+      document.getElementById("showEnglishButton").addEventListener("click", async function () {
+        if (!recognizedText) {
+          setStatus("translationStatus", "请先完成语音识别。", "error");
+          return;
+        }
+        displayLanguage = "en";
+        renderResult();
+        if (translatedText) return;
+        var button = document.getElementById("showEnglishButton");
+        button.disabled = true;
+        setStatus("translationStatus", "正在生成英文翻译…", "");
+        try {
+          translatedText = (await api("/api/speech/translate", {
+            apiKey: requireApiKey(),
+            text: recognizedText
+          })).text;
+          if (!translatedText) throw new Error("翻译接口没有返回可显示的文本。");
+          renderResult();
+          setStatus("translationStatus", "英文翻译完成。", "ok");
+        } catch (error) {
+          displayLanguage = "zh";
+          renderResult();
+          setStatus("translationStatus", error.message, "error");
+        } finally {
+          button.disabled = false;
+        }
+      });
+
+      document.getElementById("clearResultButton").addEventListener("click", function () {
+        if (recording) return;
+        recognizedText = "";
+        translatedText = "";
+        displayLanguage = "zh";
+        renderResult();
+        setStatus("translationStatus", "", "");
+        setStatus("fileStatus", "", "");
+        setStatus("liveStatus", "", "");
+      });
+
+      try {
+        speechApiKey = localStorage.getItem(apiKeyStorageKey) || "";
+        document.getElementById("apiKey").value = speechApiKey;
+      } catch (error) {
+        setStatus("keyStatus", "无法读取浏览器本地 API Key：" + error.message, "error");
+      }
+      renderResult();
+      token = sessionStorage.getItem("mediationPassword") || "";
+      if (token) {
+        api("/api/session", {}).then(showApp).catch(function () { showLogin(""); });
+      } else {
+        showLogin("");
+      }
+    }());
+  </script>
+</body>
+</html>

@@ -5,7 +5,7 @@ $script:RootPath = $PSScriptRoot
 $script:DataDirectory = Join-Path $script:RootPath 'data'
 $script:DataPath = Join-Path $script:DataDirectory 'cases.json'
 $script:ServiceSecretsDirectory = Join-Path $env:ProgramData 'DiscuProMediation'
-$script:MaxBodyLength = 2097152
+$script:MaxBodyLength = 8388608
 $script:AppPassword = $env:MEDIATION_APP_PASSWORD
 
 function Get-RequestLanguage {
@@ -66,6 +66,14 @@ function Get-LocalizedApiError {
         '未找到此 API 路径。' = 'The API endpoint was not found.'
         '未找到此页面。' = 'The page was not found.'
         '找不到 index.html。' = 'index.html could not be found.'
+        '请填写有效的星辰 MaaS API Key。' = 'Enter a valid Xingchen MaaS API key.'
+        '音频数据无效或超过 4 MB 限制。' = 'The audio data is invalid or exceeds the 4 MB limit.'
+        '音频数据不是有效的 Base64。' = 'The audio data is not valid Base64.'
+        '音频数据不能为空。' = 'The audio data cannot be empty.'
+        '音频文件超过短语音识别接口的大小限制。' = 'The audio file exceeds the short-recognition endpoint size limit.'
+        '语音识别 API 返回了无法解析的 JSON。' = 'The speech-recognition API returned invalid JSON.'
+        '语音识别 API 响应中没有可显示的识别文本。' = 'The speech-recognition API response contained no displayable transcript.'
+        '待翻译文本不能为空且不能超过 20,000 个字符。' = 'Text to translate is required and must be no longer than 20,000 characters.'
         'The model returned CJK text while English output was requested. The response was not saved or displayed; retry or use a model that follows the requested language.' = 'The model returned CJK text while English output was requested. The response was not saved or displayed; retry or use a model that follows the requested language.'
         'The model response did not follow the required English headings, so it was not saved or displayed. Retry or use a model that follows the requested format.' = 'The model response did not follow the required English headings, so it was not saved or displayed. Retry or use a model that follows the requested format.'
     }
@@ -105,6 +113,12 @@ function Get-LocalizedApiError {
     }
     if ($Message -match '模型 API 请求失败（HTTP (\d+)）') {
         return "The model API request failed (HTTP $($Matches[1])). Check the API key, model name, quota, and endpoint compatibility."
+    }
+    if ($Message -match '语音识别 API 请求失败（HTTP (\d+)）') {
+        return "The speech-recognition API request failed (HTTP $($Matches[1])). Check the API key and MaaS account access."
+    }
+    if ($Message.StartsWith('无法连接语音识别 API：')) {
+        return 'Could not connect to the speech-recognition API. Check the network connection.'
     }
     if ($Message.StartsWith('无法连接模型 API：')) {
         return 'Could not connect to the model API. Check the endpoint and network connection.'
@@ -889,6 +903,182 @@ function Invoke-ModelChatCompletion {
     return Get-ModelResponseText $responseData
 }
 
+function Get-SpeechApiKey {
+    param([object] $Payload)
+
+    $apiKey = ([string]$Payload.apiKey).Trim()
+    if ([string]::IsNullOrWhiteSpace($apiKey) -or $apiKey.Length -gt 4096 -or $apiKey -match '[\x00-\x1F\x7F]') {
+        throw '请填写有效的星辰 MaaS API Key。'
+    }
+    return $apiKey
+}
+
+function Get-SpeechResultText {
+    param(
+        [object] $Data,
+        [int] $Depth = 0
+    )
+
+    if ($Depth -gt 8 -or $null -eq $Data) {
+        return ''
+    }
+    if ($Data -is [string]) {
+        return $Data.Trim()
+    }
+    if ($Data -is [Array]) {
+        $parts = @()
+        foreach ($item in $Data) {
+            $part = Get-SpeechResultText -Data $item -Depth ($Depth + 1)
+            if (-not [string]::IsNullOrWhiteSpace($part)) {
+                $parts += $part
+            }
+        }
+        return ($parts -join "`n").Trim()
+    }
+    if (-not $Data.PSObject) {
+        return ''
+    }
+
+    foreach ($name in @(
+        'text', 'transcript', 'transcription', 'sentence', 'sentence_text', 'result_text',
+        'transcript_text', 'sentenceText', 'resultText', 'texts', 'asr_result', 'asr_text',
+        'asrResult', 'recognitionResult', 'rawText', 'content', 'output_text',
+        'recognized_text', 'recognition_text', 'recognizedText', 'textResult',
+        'sentenceInfo', 'sentence_info', 'utterance', 'utterances', 'resultData'
+    )) {
+        $property = $Data.PSObject.Properties[$name]
+        if ($property -and $property.Value -is [string] -and -not [string]::IsNullOrWhiteSpace($property.Value)) {
+            return $property.Value.Trim()
+        }
+    }
+    $metadataNames = @(
+        'code', 'message', 'msg', 'status', 'success', 'error', 'requestId', 'taskId',
+        'timestamp', 'duration', 'audio', 'audioData', 'audio_data', 'file', 'fileLink',
+        'file_link', 'url', 'link', 'format', 'language', 'model'
+    )
+    foreach ($property in $Data.PSObject.Properties) {
+        if ($metadataNames -contains $property.Name) {
+            continue
+        }
+        $text = Get-SpeechResultText -Data $property.Value -Depth ($Depth + 1)
+        if (-not [string]::IsNullOrWhiteSpace($text)) {
+            return $text
+        }
+    }
+    return ''
+}
+
+function Invoke-ShortSpeechRecognition {
+    param(
+        [string] $AudioData,
+        [string] $ApiKey
+    )
+
+    if ([string]::IsNullOrWhiteSpace($AudioData) -or $AudioData.Length -gt 4194304 -or
+        $AudioData -notmatch '^[A-Za-z0-9+/]*={0,2}$') {
+        throw '音频数据无效或超过 4 MB 限制。'
+    }
+    try {
+        $audioBytes = [Convert]::FromBase64String($AudioData)
+    }
+    catch {
+        throw '音频数据不是有效的 Base64。'
+    }
+    if ($audioBytes.Length -eq 0) {
+        throw '音频数据不能为空。'
+    }
+    if ($audioBytes.Length -gt 3145728) {
+        [Array]::Clear($audioBytes, 0, $audioBytes.Length)
+        throw '音频文件超过短语音识别接口的大小限制。'
+    }
+
+    $requestBody = @{
+        req_id = [Guid]::NewGuid().ToString()
+        audio_data = $AudioData
+        sample_rate = 16000
+    } | ConvertTo-Json -Compress
+    $request = [System.Net.HttpWebRequest]::Create('https://api-maas.teleai.com.cn/aipaas/voice/v1/asr/short')
+    $request.Method = 'POST'
+    $request.AllowAutoRedirect = $false
+    $request.ContentType = 'application/json; charset=utf-8'
+    $request.Accept = 'application/json'
+    $request.Headers.Add('Authorization', "Bearer $ApiKey")
+    $request.Timeout = 120000
+    $request.ReadWriteTimeout = 120000
+    $requestBytes = [System.Text.Encoding]::UTF8.GetBytes($requestBody)
+    $request.ContentLength = $requestBytes.Length
+    $requestStream = $null
+    $response = $null
+    try {
+        $requestStream = $request.GetRequestStream()
+        $requestStream.Write($requestBytes, 0, $requestBytes.Length)
+        $requestStream.Dispose()
+        $requestStream = $null
+        $response = [System.Net.HttpWebResponse]$request.GetResponse()
+        $responseReader = New-Object -TypeName System.IO.StreamReader -ArgumentList @(
+            $response.GetResponseStream(),
+            [System.Text.Encoding]::UTF8,
+            $true
+        )
+        try {
+            $responseBody = $responseReader.ReadToEnd()
+        }
+        finally {
+            $responseReader.Dispose()
+        }
+    }
+    catch {
+        if ($_.Exception.Response) {
+            $errorResponse = $_.Exception.Response
+            $statusCode = [int]$errorResponse.StatusCode
+            $errorResponse.Close()
+            throw "语音识别 API 请求失败（HTTP $statusCode）。"
+        }
+        throw "无法连接语音识别 API：$($_.Exception.Message)"
+    }
+    finally {
+        if ($requestStream) { $requestStream.Dispose() }
+        if ($response) { $response.Close() }
+        [Array]::Clear($audioBytes, 0, $audioBytes.Length)
+        [Array]::Clear($requestBytes, 0, $requestBytes.Length)
+    }
+
+    try {
+        $responseData = ConvertFrom-Json -InputObject $responseBody -ErrorAction Stop
+    }
+    catch {
+        throw '语音识别 API 返回了无法解析的 JSON。'
+    }
+    if ($responseData -and $responseData.PSObject.Properties['code']) {
+        $apiCode = 0
+        if (-not [int]::TryParse([string]$responseData.code, [ref]$apiCode)) {
+            throw '语音识别 API 返回了无效状态码。'
+        }
+        if ($apiCode -ne 10000) {
+            $apiMessage = ([string]$responseData.message).Trim()
+            if ([string]::IsNullOrWhiteSpace($apiMessage)) {
+                throw "语音识别 API 返回错误（$apiCode）。"
+            }
+            throw "语音识别 API 返回错误（$apiCode）：$apiMessage"
+        }
+    }
+    $text = Get-SpeechResultText -Data $responseData
+    if ($text -match '^(?i:required parameter invalid)$') {
+        throw '语音识别 API 返回错误：Required parameter invalid。'
+    }
+    if ([string]::IsNullOrWhiteSpace($text)) {
+        $fieldNames = @()
+        if ($responseData -and $responseData.PSObject) {
+            $fieldNames = @($responseData.PSObject.Properties.Name)
+        }
+        if ($fieldNames.Count -gt 0) {
+            throw "语音识别 API 响应中没有可显示的识别文本（响应字段：$($fieldNames -join ', ')）。"
+        }
+        throw '语音识别 API 响应中没有可显示的识别文本。'
+    }
+    return $text
+}
+
 function Invoke-Api {
     param([System.Net.HttpListenerContext] $Context)
 
@@ -907,6 +1097,11 @@ function Invoke-Api {
     if (-not [string]::Equals($providedPassword, $script:AppPassword, [System.StringComparison]::Ordinal)) {
         $errorMessage = Get-LocalizedApiError -Message '访问密码错误或登录已失效。' -Language $requestLanguage
         Send-Json -Context $Context -StatusCode 401 -Value @{ error = $errorMessage }
+        return $true
+    }
+
+    if ($path -eq '/api/session' -and $method -eq 'POST') {
+        Send-Json -Context $Context -StatusCode 200 -Value @{ authenticated = $true }
         return $true
     }
 
@@ -1041,6 +1236,33 @@ function Invoke-Api {
         return $true
     }
 
+    if ($path -eq '/api/speech/recognize' -and $method -eq 'POST') {
+        $payload = Read-RequestJson $Context.Request
+        $apiKey = Get-SpeechApiKey -Payload $payload
+        $audioData = [string]$payload.audio_data
+        $recognizedText = Invoke-ShortSpeechRecognition -AudioData $audioData -ApiKey $apiKey
+        Send-Json -Context $Context -StatusCode 200 -Value @{ text = $recognizedText }
+        return $true
+    }
+
+    if ($path -eq '/api/speech/translate' -and $method -eq 'POST') {
+        $payload = Read-RequestJson $Context.Request
+        $apiKey = Get-SpeechApiKey -Payload $payload
+        $text = ([string]$payload.text).Trim()
+        if ([string]::IsNullOrWhiteSpace($text) -or $text.Length -gt 20000) {
+            throw '待翻译文本不能为空且不能超过 20,000 个字符。'
+        }
+        $translationConfig = @{
+            ApiKey = $apiKey
+            Model = 'Xing4.1-Preview'
+            Endpoint = [Uri]'https://api-maas.teleai.com.cn/v1/chat/completions'
+        }
+        $prompt = "Translate the following speech-recognition transcript into natural English. Preserve the meaning and speaker intent, do not add details, and return only the translation text.`n`n$text"
+        $translation = Invoke-ModelChatCompletion -Prompt $prompt -MaximumTokens 4000 -ModelConfig $translationConfig
+        Send-Json -Context $Context -StatusCode 200 -Value @{ text = $translation }
+        return $true
+    }
+
     $errorMessage = Get-LocalizedApiError -Message '未找到此 API 路径。' -Language $requestLanguage
     Send-Json -Context $Context -StatusCode 404 -Value @{ error = $errorMessage }
     return $true
@@ -1074,18 +1296,19 @@ try {
             $handled = Invoke-Api $context
             if (-not $handled) {
                 $requestedPath = $context.Request.Url.AbsolutePath
-                if ($requestedPath -ne '/' -and $requestedPath -ne '/index.html') {
+                if ($requestedPath -notin @('/', '/index.html', '/speech', '/speech.html')) {
                     $errorMessage = Get-LocalizedApiError -Message '未找到此页面。' -Language (Get-RequestLanguage $context.Request)
                     Send-Json -Context $context -StatusCode 404 -Value @{ error = $errorMessage }
                     continue
                 }
-                $indexPath = Join-Path $script:RootPath 'index.html'
-                if (-not (Test-Path -LiteralPath $indexPath)) {
-                    $errorMessage = Get-LocalizedApiError -Message '找不到 index.html。' -Language (Get-RequestLanguage $context.Request)
+                $pageName = if ($requestedPath -in @('/speech', '/speech.html')) { 'speech.html' } else { 'index.html' }
+                $pagePath = Join-Path $script:RootPath $pageName
+                if (-not (Test-Path -LiteralPath $pagePath)) {
+                    $errorMessage = Get-LocalizedApiError -Message "找不到 $pageName。" -Language (Get-RequestLanguage $context.Request)
                     Send-Json -Context $context -StatusCode 500 -Value @{ error = $errorMessage }
                     continue
                 }
-                $bytes = [System.IO.File]::ReadAllBytes($indexPath)
+                $bytes = [System.IO.File]::ReadAllBytes($pagePath)
                 Send-Response -Context $context -StatusCode 200 -Bytes $bytes -ContentType 'text/html; charset=utf-8'
             }
         }
@@ -1097,7 +1320,11 @@ try {
             if ($rawMessage.StartsWith('无法解析模型 API 域名；') -or $rawMessage.StartsWith('模型 API 地址解析到了')) {
                 $statusCode = 400
             }
-            elseif ($rawMessage.StartsWith('模型 API 请求失败（') -or $rawMessage.StartsWith('无法连接模型 API：')) {
+            elseif ($rawMessage.StartsWith('模型 API 请求失败（') -or $rawMessage.StartsWith('无法连接模型 API：') -or
+                $rawMessage.StartsWith('语音识别 API 请求失败（') -or $rawMessage.StartsWith('无法连接语音识别 API：')) {
+                $statusCode = 502
+            }
+            elseif ($rawMessage.StartsWith('语音识别 API')) {
                 $statusCode = 502
             }
             elseif ($rawMessage.StartsWith('模型 API')) {

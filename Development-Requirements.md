@@ -30,9 +30,9 @@ The tool assists a mediator; it does not replace professional judgment, the part
 | Work plan | Create, edit, complete, and save follow-up tasks with a case | Implemented; maximum 20 saved tasks per case |
 | Case archive | Save, load, delete, and start a new case; confirm before replacing unsaved form content | Implemented |
 | Comparable cases | Search recent online cases and display sources, solutions, and outcomes | Not implemented; the application has no connected web-search service or case library |
-| In-session assistance | Record or transcribe a live conversation and suggest next steps | Not implemented |
+| In-session assistance | User-initiated microphone transcription in short segments | Implemented; about 8-second segments, without WebSocket streaming or live conversation analysis |
 | Post-mediation review | Enter a transcript or notes, outcome, and follow-up details; generate and save a review | Implemented |
-| Audio import | Upload recordings and automatically transcribe them | Not implemented |
+| Audio import | Import local audio, transcribe it, and switch between Chinese transcript and English translation | Implemented; browser-side chunking uses the short-recognition endpoint; translation requires Xing4.1-Preview access |
 | Model service | Configure a personal HTTPS OpenAI-compatible Chat Completions endpoint, model, and API token | Implemented; settings are stored in the current browser |
 | Hosting | Serve the application through Nginx HTTPS and run it at Windows startup without VS Code | Implemented; deployment configuration is managed by the operator |
 
@@ -104,7 +104,7 @@ The review form accepts a proofread transcript or process notes, the mediation o
 
 The review must not invent facts, agreement terms, or promises. A generated review is saved with its source fields after a successful model response. If generation fails, the new review is not written to the server.
 
-Live recording, audio upload, and automatic transcription are not available.
+The separate speech tool supports explicitly started microphone transcription in roughly 8-second segments and local audio transcription in chunks of up to 45 seconds. It does not provide live conversation analysis or WebSocket streaming. Audio is sent to Xingchen MaaS; raw audio and transcript are not persisted by the page. English display translates the transcript through the MaaS `Xing4.1-Preview` Chat Completions endpoint using the same API key, which must have access to that model. Obtain consent before recording or uploading audio.
 
 ### 5.7 Personal Model Configuration
 
@@ -130,7 +130,7 @@ Live recording, audio upload, and automatic transcription are not available.
 - Case files are stored as plaintext JSON on the server. HTTPS does not encrypt data at rest or replace access controls, backup, retention, deletion, or compliance procedures.
 - Before sending case text or transcripts to a model provider, inform the user and remove unnecessary identifying information. Do not enter real case data until appropriate access controls, data protection, and backup measures are in place.
 - The current prototype is intended for fictional test data until the deployment's privacy, security, and operational requirements have been assessed.
-- Any future recording, transcription, or case-search capability requires a separate review of consent, data minimization, retention, and deletion.
+- Recording and transcription require consent, data minimization, retention, and deletion safeguards; the current speech page keeps its transcript only in page memory.
 
 ### 6.3 Reliability and Operations
 
@@ -148,10 +148,11 @@ Live recording, audio upload, and automatic transcription are not available.
 
 ## 7. Technical and Deployment Overview
 
-- **Frontend:** Single-page HTML application, including the language dictionaries and browser-side model settings.
+- **Frontend:** HTML mediation app and a separate mobile-friendly speech-recognition page.
 - **Backend:** Windows PowerShell 5.1 with the built-in `HttpListener`.
 - **Case storage:** Local JSON file under the application's `data` directory.
 - **Model requests:** Personal OpenAI-compatible Chat Completions API configured by the user; the application does not bundle a model API key or provide web search.
+- **Speech requests:** A separate user-supplied MaaS API key is optionally stored in browser `localStorage` and temporarily proxied to fixed speech-recognition and translation endpoints; the server does not persist the key.
 - **Reverse proxy:** Nginx HTTPS; the configured application route may be `/mediation/`.
 - **Resident process:** Windows Task Scheduler starts the service at boot under `SYSTEM`, bound to `127.0.0.1:8765`.
 - **Startup secret:** The service password is protected using machine-scoped DPAPI under a restricted ProgramData directory. This is distinct from the user's personal model API token.
@@ -171,13 +172,15 @@ Live recording, audio upload, and automatic transcription are not available.
 - The user can save and clear personal model settings in the browser. The token does not appear in case records, server configuration, or application logs.
 - Model API configuration rejects non-HTTPS endpoints and endpoints resolving to non-public networks.
 - Invalid model output, missing configuration, and network failure produce clear errors rather than success-shaped empty results.
+- From the mediation app, the user can open the authenticated speech tool. File recognition supports browser-decodable audio up to 100 MB, submits segments no longer than 45 seconds, and displays recognition errors.
+- Microphone capture begins only after an explicit user action and consent confirmation, works on HTTPS mobile/desktop browsers, submits the final segment on stop, and stops all media tracks.
+- Chinese transcript and English translation are switchable; translation failures are explicit. Speech API keys do not appear in logs, server files, or case data.
 - The Windows service runs without VS Code, is reachable through the configured HTTPS reverse proxy, and does not expose port 8765 publicly.
 
 ### Future Capabilities
 
-- Live recording or transcription requires prior review of consent and safety behavior, followed by tests for transcription accuracy, speaker separation, latency, network interruptions, and deletion.
+- Low-latency WebSocket streaming and speaker separation require implementing the documented frame protocol and testing accuracy, mobile networking, latency, interruptions, and deletion.
 - Online case research requires source-by-source verification of publication date, link, and summary, plus clear behavior when search is unavailable or returns no results.
-- Audio import requires tests for supported formats, transcription correction, privacy, and retention.
 - Backup and recovery require a restoration test in an isolated environment.
 
 ## 9. Explicitly Out of Scope for the Current MVP

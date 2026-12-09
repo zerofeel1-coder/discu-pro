@@ -79,6 +79,7 @@
     .language-switch { display: flex; gap: 4px; padding: 3px; border: 1px solid var(--line); border-radius: 9px; background: #fff; }
     .language-button { border: 0; border-radius: 6px; padding: 7px 9px; background: transparent; color: #34425b; }
     .language-button[aria-pressed="true"] { background: #eff3ff; color: var(--blue); font-weight: 600; }
+    a.secondary { text-decoration: none; }
     @media (max-width: 760px) {
       .shell { padding: 14px; }
       header { align-items: flex-start; flex-wrap: wrap; }
@@ -122,6 +123,7 @@
         <p class="subtle" data-i18n="appSubtitle">辅助整理信息与沟通思路；分析结果仅供调解员参考。</p>
       </div>
       <div class="header-actions">
+        <a class="secondary" href="speech.html" data-i18n="speechToolLink">语音识别工具</a>
         <div class="language-switch" role="group" data-i18n-aria-label="languageSelectorLabel">
           <button class="language-button" type="button" data-language="zh-CN" data-i18n="languageChineseButton" aria-pressed="true">简体中文</button>
           <button class="language-button" type="button" data-language="en" data-i18n="languageEnglishButton" aria-pressed="false">English</button>
@@ -302,6 +304,7 @@
           sessionInvalid: "登录状态无效，请重新输入访问密码。",
           appSubtitle: "辅助整理信息与沟通思路；分析结果仅供调解员参考。",
           logoutButton: "退出",
+          speechToolLink: "语音识别工具",
           securityNoticeTitle: "资料与模型 Token 安全提示",
           securityNoticeBody: "模型 Token 保存在当前浏览器的本地存储中；当前浏览器配置文件的使用者及本机恶意脚本可能读取它。仅在可信设备保存 Token，且只填写可信服务商的 HTTPS API 地址。分析或复盘时，Token 和所选文本会经本站发送到该服务商；本站不会保存 Token。请先去标识化案件资料。",
           modelSettingsTitle: "个人模型设置（仅保存在此浏览器）",
@@ -414,6 +417,7 @@
           sessionInvalid: "Your session is invalid. Please enter the access password again.",
           appSubtitle: "Organize case information and plan conversations. AI output is for the mediator's reference only.",
           logoutButton: "Log out",
+          speechToolLink: "Speech recognition",
           securityNoticeTitle: "Case data and model token security",
           securityNoticeBody: "Your model token is stored in this browser's local storage and may be accessible to users of this browser profile or malicious scripts on this device. Save it only on a trusted device and use only a trusted provider's HTTPS API. During analysis or review, the token and selected text are sent through this app to that provider; this app does not save the token. De-identify case data first.",
           modelSettingsTitle: "Personal model settings (stored only in this browser)",

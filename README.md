@@ -6,7 +6,7 @@
 
 适配手机浏览器的单用户调解辅助原型。使用 Windows PowerShell 5.1、自带 HTTP 监听器和 JSON 文件存储，无需 Node.js、Python 或额外依赖。
 
-### 当前功能
+### 当前功能（v1.1.0）
 
 - 引导录入纠纷类型、双方代称、已知经过、诉求、证据和待核实事项。
 - 保存、载入、删除服务器上的案件记录。
@@ -20,7 +20,19 @@
 
 用户可在网页设置自己的 API HTTPS 地址、模型名称和 API Token。Token 显式保存到当前浏览器的 `localStorage`；仅在执行分析或复盘时随 HTTPS 请求短暂发送到本站后端，再由后端转发给用户选择的服务商。Token 不写入案件 JSON、应用日志或服务器配置文件。任何可运行于该浏览器配置文件中的脚本都可能读取本地 Token，因此只在可信设备保存，并使用可信服务商。
 
-当前版本**不支持**网页实时录音、音频上传/自动转写或互联网案例检索。后端没有联网搜索能力，模型提示词会要求明确说明尚未检索，不得编造案例、来源和结果。
+现有调解工作流不自动录音或转写；另提供独立的[语音识别工具](./speech.html)，支持本地音频分段识别、用户主动启动的麦克风分段识别，以及中文原文/英文翻译切换。互联网案例检索仍未实现。后端没有联网搜索能力，模型提示词会要求明确说明尚未检索，不得编造案例、来源和结果。
+
+### 语音识别工具
+
+登录后点击页面顶部“语音识别工具”，或直接访问部署路径下的 `speech.html`。工具复用本站访问密码；在语音识别页面手动填写星辰 MaaS API Key，可选择仅保存在当前浏览器。Key 仅随当前识别/翻译请求发送到本站后端，再转发到固定的星辰 MaaS API，不写入服务器文件或日志。
+
+- 本地音频经浏览器解码并转换为 16 kHz、单声道 PCM，按最多 45 秒一段调用短语音识别接口；较长文件因此可分段处理。单个音频段遵守接口 4 MB Base64 限制，浏览器文件大小上限为 100 MB。
+- 公网部署在 Nginx 反向代理后时，调解路由的请求体上限需至少设置为 8 MB（`client_max_body_size 8m;`），否则较大的音频片段可能被代理以 HTTP 413 拒绝。
+- 实时录入仅在用户点击开始并授权麦克风后进行，浏览器每约 8 秒提交一个音频片段；点击停止会提交最后一段。此功能是分段准实时识别，不是 WebSocket 流式识别。
+- “中文原文”显示识别文本；“English 翻译”使用同一 API Key 调用 MaaS 的 `Xing4.1-Preview` Chat Completions 接口翻译。该 Key 必须具有相应模型权限；翻译接口不可用时会明确显示错误，不会伪装成英文识别结果。
+- 使用实时麦克风需要 HTTPS（或 localhost）及浏览器麦克风权限。上传/录音前须取得相关人员授权；停止后页面不会保留原始音频，但识别文本只保留在当前页面内存，刷新或关闭页面即清除。
+
+该工具当前使用文档中的短语音识别接口和逐段上传的浏览器实现，不使用文档中的异步大文件 `file_link` 任务接口或 Xing-Audio4.0 WebSocket 二进制流协议。若部署需要这些接口的服务端上传/回调或低延迟流式能力，应另行实现和验收。
 
 ### 在 Windows 上运行
 
@@ -96,7 +108,7 @@ Get-Content (Join-Path $env:ProgramData 'DiscuProMediation\service.log') -Tail 3
 
 A single-user mediation-support prototype designed for mobile browsers. It runs on Windows PowerShell 5.1 with the built-in HTTP listener and JSON file storage; Node.js, Python, and additional dependencies are not required.
 
-### Features
+### Features (v1.1.0)
 
 - Guided intake for the dispute type, party aliases, known facts, requests, evidence, and items to verify.
 - Save, load, and delete case records stored on the server.
@@ -110,7 +122,19 @@ A single-user mediation-support prototype designed for mobile browsers. It runs 
 
 Users can configure their own HTTPS API endpoint, model name, and API token in the web app. The token is explicitly saved in the current browser's `localStorage`. It is sent over HTTPS to this app's backend only when an analysis or review is requested, then forwarded to the provider selected by the user. The token is not written to case JSON, application logs, or server configuration files. Scripts that can run in the same browser profile may be able to read locally stored tokens, so save them only on trusted devices and use a trusted provider.
 
-The current version **does not support** live browser recording, audio uploads or automatic transcription, or internet-based case research. The backend has no web-search capability. Prompts ask the model to state clearly when it has not searched and not to invent cases, sources, or outcomes.
+The mediation workflow does not record or transcribe automatically. A separate [speech recognition tool](./speech.html) supports local audio transcription, user-initiated microphone transcription in short segments, and switching between the Chinese transcript and an English translation. Internet-based case research is still unavailable. The backend has no web-search capability. Prompts ask the model to state clearly when it has not searched and not to invent cases, sources, or outcomes.
+
+### Speech recognition tool
+
+After signing in, choose “Speech recognition” at the top of the app, or open `speech.html` under the deployed path. The tool reuses the app password. Enter a Xingchen MaaS API key on the speech page; it can optionally be saved only in the current browser. The key is sent to this server only with the current recognition/translation request and is forwarded to the fixed MaaS endpoints; it is not written to server files or logs.
+
+- Local audio is decoded and converted in the browser to 16 kHz mono PCM, then submitted to the short-recognition endpoint in chunks of up to 45 seconds. Each chunk observes the API's 4 MB Base64 limit; browser uploads are limited to 100 MB.
+- When deployed behind Nginx, set the mediation route's request-body limit to at least 8 MB (`client_max_body_size 8m;`) or larger audio chunks may be rejected by the proxy with HTTP 413.
+- Live microphone input starts only after the user clicks Start and grants permission. The browser submits a segment about every 8 seconds; Stop submits the final segment. This is segmented near-real-time recognition, not WebSocket streaming.
+- “Chinese transcript” shows the recognition result. “English translation” uses the same API key with the MaaS `Xing4.1-Preview` Chat Completions endpoint. The key must have access to that model; translation failures are shown explicitly rather than presented as English recognition.
+- Microphone use requires HTTPS (or localhost) and browser permission. Obtain consent before upload/recording. Raw audio is not retained by the page after processing; transcripts remain in page memory only and are cleared when the page is refreshed or closed.
+
+This tool currently uses the documented short-recognition endpoint with browser-side chunking. It does not use the asynchronous large-file `file_link` task API or the Xing-Audio4.0 WebSocket binary streaming protocol. Server-side upload/callback support or low-latency streaming should be implemented and acceptance-tested separately if required.
 
 ### Run on Windows
 
